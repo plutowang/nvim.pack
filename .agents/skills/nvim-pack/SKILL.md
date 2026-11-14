@@ -245,8 +245,8 @@ Never run `python` or `python3` directly on the host system.
 
 ## 6. Known Pitfalls & Critical Rules
 
-1. **`packadd` Dependencies**: If a plugin requires another plugin to function (e.g., the database UI requires `nui.nvim`), you MUST include the dependency in the `packadd` array of the registry entry.
-    * *Example*: `packadd = { 'nvim-dbee', 'nui.nvim' }`
+1. **`packadd` Dependencies**: If a plugin requires another plugin to function (e.g., the statusline requires `nvim-web-devicons`), you MUST include the dependency in the `packadd` array of the registry entry.
+    * *Example*: `packadd = { 'heirline.nvim', 'nvim-web-devicons' }`
 2. **`vim.ui.select` Overrides**: `snacks.picker` replaces `vim.ui.select` when `Snacks.setup` runs at `VimEnter`. Keep picker setup early; a shim that restores the original before calling it silently falls back to the built-in prompt.
 3. **Headless Mode**: The `core.pack` engine does NOT bypass lazy loading in headless mode. If you need a plugin to load during a headless script, you must trigger its specific event or keymap.
 4. **Augroup Collisions**: The engine creates augroups named `'pack-' .. entry.mod .. '-' .. entry.fn`. Never manually create augroups with this naming scheme.

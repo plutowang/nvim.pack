@@ -75,12 +75,13 @@ require("blink.cmp").setup({
 	},
 
 	sources = {
-		default = { "lsp", "path", "snippets", "buffer" },
+		default = { "lsp", "path", "snippets", "buffer", "dbee" },
 		per_filetype = {
 			lua = { "lazydev", "lsp", "path", "snippets", "buffer" },
 		},
 		providers = {
 			lazydev = { name = "LazyDev", module = "lazydev.integrations.blink", score_offset = 100 },
+			dbee = { name = "DBee", module = "plugins.dbee_completion" },
 		},
 	},
 

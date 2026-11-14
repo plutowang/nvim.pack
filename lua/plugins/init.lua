@@ -214,9 +214,7 @@ pack.setup({
 
   { mod = 'tools', fn = 'database', keys = {
       { '<leader>Dt',   desc = 'DB Toggle UI' },
-      { '<leader>Dc',   desc = 'DB Close' },
-      { '<leader>De',   desc = 'DB Execute Query' },
-    }, packadd = { 'nvim-dbee', 'nui.nvim' } },
+    }, packadd = { 'nui.nvim', 'nvim-dbee' } },
 
   { mod = 'git', fn = 'diff', keys = {
       { '<leader>hd',   desc = 'Git Diff against index' },

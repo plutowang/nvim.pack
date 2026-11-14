@@ -61,61 +61,106 @@ function M.testing()
   vim.keymap.set('n', '<leader>rw', function() require('neotest').watch.toggle(vim.fn.expand('%')) end, { desc = '[R]un [W]atch toggle' })
 end
 
+--- First non-empty database URL from the environment.
+---@return string|nil
+function M._env_db_url()
+  for _, name in ipairs({ 'DB', 'DATABASE', 'POSTGRES' }) do
+    local value = vim.fn.getenv(name)
+    if value ~= vim.NIL and value ~= '' then
+      return value
+    end
+  end
+  return nil
+end
+
+--- Map a database URL scheme to a dbee adapter type.
+---@param url string
+---@return string|nil
+function M._db_type(url)
+  local scheme = url and url:match('^(%w+)')
+  if not scheme then
+    return nil
+  end
+  local type_map = {
+    postgres = 'postgres',
+    postgresql = 'postgres',
+    mysql = 'mysql',
+    mariadb = 'mysql',
+    sqlite = 'sqlite',
+    sqlite3 = 'sqlite',
+    duck = 'duckdb',
+    duckdb = 'duckdb',
+    sqlserver = 'sqlserver',
+    mssql = 'sqlserver',
+    mongo = 'mongo',
+    mongodb = 'mongo',
+    redis = 'redis',
+    clickhouse = 'clickhouse',
+    bigquery = 'bigquery',
+    databricks = 'databricks',
+    oracle = 'oracle',
+    redshift = 'redshift',
+  }
+  return type_map[scheme:lower()]
+end
+
 function M.database()
-  -- nvim-dbee
-  local db_url = vim.fn.getenv('DB')
-  if db_url == vim.NIL or db_url == '' then
-    db_url = vim.fn.getenv('DATABASE')
+  local url = M._env_db_url()
+  local conn_type = url and M._db_type(url)
+  if url and not conn_type then
+    local scheme = url:match('^(%w+)')
+    vim.notify(
+      'DBee: unsupported database URL scheme "' .. tostring(scheme) .. '"; skipping environment connection',
+      vim.log.levels.WARN
+    )
+    url = nil
   end
-  if db_url == vim.NIL or db_url == '' then
-    db_url = vim.fn.getenv('POSTGRES')
-  end
 
-  local sources = {}
+  local sources = {
+    require('dbee.sources').EnvSource:new('DBEE_CONNECTIONS'),
+    require('dbee.sources').FileSource:new(vim.fn.stdpath('state') .. '/dbee/persistence.json'),
+  }
 
-  if db_url ~= vim.NIL and db_url ~= '' then
-    local db_type = db_url:match('^(%w+)://')
-    local type_map = {
-      postgresql = 'postgres',
-      postgres = 'postgres',
-      mysql = 'mysql',
-      sqlite = 'sqlite',
-      sqlserver = 'sqlserver',
-      mssql = 'sqlserver',
-      mongodb = 'mongo',
-      mongo = 'mongo',
-      redis = 'redis',
-    }
-    local connection_type = type_map[db_type] or db_type
-
+  local default_connection
+  if url then
     table.insert(
       sources,
+      1,
       require('dbee.sources').MemorySource:new({
-        {
-          name = 'default',
-          type = connection_type,
-          url = db_url,
-        },
-      })
+        { name = 'env', type = conn_type, url = url },
+      }, 'env')
     )
+    default_connection = 'memory_source_env1'
   end
 
   require('dbee').setup({
     sources = sources,
+    default_connection = default_connection,
+    extra_helpers = {
+      postgres = {
+        ['Count'] = 'SELECT count(*) FROM "{{ .Schema }}"."{{ .Table }}"',
+      },
+    },
   })
 
-  -- Keymaps
+  -- Lazy binary install: no startup hook. On a fresh machine the first
+  -- <leader>Dt starts the download; retry once it finishes.
+  local install = require('dbee.install')
+  if vim.fn.executable(install.bin()) == 0 then
+    install.exec()
+    vim.notify('DBee: installing database binary; retry <leader>Dt in a few seconds', vim.log.levels.INFO)
+  end
+
   vim.keymap.set('n', '<leader>Dt', function()
     require('dbee').toggle()
   end, { desc = '[D]atabase [T]oggle UI' })
 
-  vim.keymap.set('n', '<leader>Dc', function()
-    require('dbee').close()
-  end, { desc = '[D]atabase [C]lose' })
-
-  vim.keymap.set('n', '<leader>De', function()
-    require('dbee').execute()
-  end, { desc = '[D]atabase [E]xecute Query' })
+  -- Best-effort schema warm so the first completion is not a cold fetch.
+  vim.defer_fn(function()
+    pcall(function()
+      require('plugins.dbee_completion').warm()
+    end)
+  end, 500)
 end
 
 function M.diagnostics()

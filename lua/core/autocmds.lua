@@ -134,19 +134,6 @@ vim.api.nvim_create_autocmd('PackChanged', {
       end)
     end
 
-    -- nvim-dbee: install the Go binary
-    if name == 'nvim-dbee' then
-      vim.schedule(function()
-        local ok, dbee = pcall(require, 'dbee')
-        if ok then
-          dbee.install()
-          vim.notify('nvim-dbee binary installed', vim.log.levels.INFO)
-        else
-          vim.notify('nvim-dbee not loaded yet — run :lua require("dbee").install() manually', vim.log.levels.WARN)
-        end
-      end)
-    end
-
     -- blink.cmp v2: build the Rust fuzzy matcher into lib/
     if name == 'blink.cmp' then
       if vim.fn.executable('cargo') == 0 then
