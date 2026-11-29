@@ -50,9 +50,46 @@ function M.setup()
     explorer = { replace_netrw = true, trash = true },
     picker = {
       ui_select = true,
+      layout = function(source)
+        if source == 'explorer' then
+          return nil
+        end
+        return {
+          backdrop = 50,
+          layout = {
+            box = 'horizontal',
+            width = 0.8,
+            min_width = 120,
+            height = 0.8,
+            border = 'rounded',
+            title = '{title} {live} {flags}',
+            title_pos = 'left',
+            {
+              box = 'vertical',
+              border = 'none',
+              { win = 'input', height = 1, border = 'bottom' },
+              { win = 'list', border = 'none' },
+            },
+            { win = 'preview', title = '{preview}', border = 'left', width = 0.5 },
+          },
+        }
+      end,
+      win = {
+        input = {
+          wo = { winblend = 12 },
+        },
+        list = {
+          wo = { winblend = 12 },
+        },
+        preview = {
+          wo = { winblend = 12 },
+        },
+      },
       sources = {
         explorer = {
           layout = { preset = 'sidebar', layout = { width = 0.15, min_width = 30 } },
+          auto_close = false,
+          jump = { close = false },
           hidden = false,
           ignored = true,
           follow_file = true,

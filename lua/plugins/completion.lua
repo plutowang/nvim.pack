@@ -50,7 +50,7 @@ require("blink.cmp").setup({
 			window = {
 				border = "rounded",
 				-- unset on purpose: blink's default maps BlinkCmpDoc* and keeps Search:None
-				winblend = 10,
+				winblend = 12,
 				scrollbar = true,
 				max_width = 80,
 				max_height = 20,
@@ -59,7 +59,7 @@ require("blink.cmp").setup({
 		menu = {
 			border = "rounded",
 			-- unset on purpose: blink's default maps BlinkCmpMenu* and keeps Search:None
-			winblend = 10,
+			winblend = 12,
 			max_height = 15,
 			scrolloff = 2,
 			scrollbar = true,

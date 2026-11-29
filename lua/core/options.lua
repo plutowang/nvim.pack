@@ -39,8 +39,8 @@ vim.o.cursorline = true
 vim.o.signcolumn = 'yes'
 vim.o.termguicolors = true
 vim.o.laststatus = 3
-vim.opt.pumblend = 10
-vim.opt.winblend = 10
+vim.opt.pumblend = 12
+vim.opt.winblend = 12
 vim.opt.smoothscroll = true
 -- 0.12+ features; has() is a floor, so this remains active on 0.13+.
 if vim.fn.has('nvim-0.12') == 1 then

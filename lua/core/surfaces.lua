@@ -171,10 +171,10 @@ local ALIASES = {
   BlinkCmpScrollBarThumb = 'PmenuThumb', -- catppuccin: bg = overlay0
   BlinkCmpDoc = 'FloatDoc', -- catppuccin: NormalFloat (tier 1)
   BlinkCmpDocBorder = 'FloatDocBorder', -- catppuccin: NormalFloat
-  SnacksNormal = 'NormalFloat', -- catppuccin: Normal
-  SnacksInputNormal = 'NormalFloat', -- snacks: Normal
   SnacksInputBorder = 'FloatBorder', -- snacks: DiagnosticInfo
   SnacksInputTitle = 'FloatTitle', -- snacks: DiagnosticInfo
+  SnacksTitle = 'FloatTitle',
+  SnacksFooter = 'FloatFooter',
   -- which-key sets these from a vim.schedule_wrap'd load(), so pin them here.
   WhichKeyNormal = 'NormalFloat',
   WhichKeyTitle = 'FloatTitle',
@@ -182,7 +182,8 @@ local ALIASES = {
 
 function M.apply()
   local d = M.derive()
-  local t1, t2 = parse_hex(d.tier1), parse_hex(d.tier2)
+  local base = parse_hex(d.canvas_bg)
+  local t1 = parse_hex(d.tier1)
   local b1, b2 = parse_hex(d.border1), parse_hex(d.border2)
   local s1, s2 = parse_hex(d.sel1), parse_hex(d.sel2)
   local text, accent = parse_hex(d.text), parse_hex(d.accent)
@@ -192,24 +193,53 @@ function M.apply()
 
   local set = vim.api.nvim_set_hl
 
-  set(0, 'NormalFloat', { bg = t1, fg = text })
-  set(0, 'FloatBorder', { bg = t1, fg = b1 })
-  set(0, 'Pmenu', { bg = t1, fg = text })
-  set(0, 'PmenuBorder', { bg = t1, fg = b1 })
+  -- Float body: light, readable; border/title remain transparent so the
+  -- rounded silhouette is a line, not a filled second rectangle.
+  set(0, 'NormalFloat', { bg = base, fg = text })
+  set(0, 'FloatBorder', { bg = 'NONE', fg = b1 })
+  set(0, 'FloatTitle', { bg = 'NONE', fg = title_bg, bold = true })
+  set(0, 'FloatFooter', { bg = 'NONE', fg = muted, italic = true })
+
+  -- Popup menu: body on base, hairline border, distinct selected row.
+  set(0, 'Pmenu', { bg = base, fg = text })
+  set(0, 'PmenuBorder', { bg = 'NONE', fg = b1 })
   set(0, 'PmenuSel', { bg = s1, fg = text, bold = true })
-  set(0, 'PmenuSbar', { bg = t1 })
+  set(0, 'PmenuSbar', { bg = base })
   set(0, 'PmenuThumb', { bg = thumb })
   set(0, 'PmenuMatch', { fg = accent })
   set(0, 'PmenuMatchSel', { fg = accent, bold = true })
 
-  set(0, 'FloatDoc', { bg = t2, fg = text })
-  set(0, 'FloatDocBorder', { bg = t2, fg = b2 })
-  set(0, 'FloatDocTitle', { bg = t2, fg = title_bg, bold = true })
-  set(0, 'BlinkCmpDocSeparator', { fg = sep, bg = t2 })
+  -- Documentation floats: one step warmer/darker than the body, still a
+  -- single material; border and title use transparent backgrounds.
+  set(0, 'FloatDoc', { bg = t1, fg = text })
+  set(0, 'FloatDocBorder', { bg = 'NONE', fg = b2 })
+  set(0, 'FloatDocTitle', { bg = 'NONE', fg = title_bg, bold = true })
+  set(0, 'BlinkCmpDocSeparator', { fg = sep, bg = t1 })
   set(0, 'BlinkCmpDocCursorLine', { bg = s2 })
 
-  set(0, 'FloatTitle', { bg = t1, fg = title_bg, bold = true })
-  set(0, 'FloatFooter', { bg = t1, fg = muted, italic = true })
+  -- Snacks picker panels: root/list base, input/preview mantle. The picker
+  -- config in Task 3 maps these groups per child window.
+  set(0, 'SnacksNormal', { bg = base, fg = text })
+  set(0, 'SnacksInputNormal', { bg = t1, fg = text })
+  set(0, 'SnacksPreviewNormal', { bg = t1, fg = text })
+  set(0, 'SnacksWinSeparator', { fg = sep })
+
+  -- The installed Snacks version maps child windows to SnacksPicker* groups,
+  -- not only SnacksNormal/InputNormal; define the actual groups it uses.
+  set(0, 'SnacksPickerInput', { bg = t1, fg = text })
+  set(0, 'SnacksPickerInputBorder', { bg = 'NONE', fg = b1 })
+  set(0, 'SnacksPickerInputTitle', { bg = 'NONE', fg = title_bg, bold = true })
+  set(0, 'SnacksPickerList', { bg = base, fg = text })
+  set(0, 'SnacksPickerListBorder', { bg = 'NONE', fg = b1 })
+  set(0, 'SnacksPickerListTitle', { bg = 'NONE', fg = title_bg, bold = true })
+  set(0, 'SnacksPickerListCursorLine', { bg = s1, fg = text })
+  set(0, 'SnacksPickerPreview', { bg = t1, fg = text })
+  set(0, 'SnacksPickerPreviewBorder', { bg = 'NONE', fg = b1 })
+  set(0, 'SnacksPickerPreviewTitle', { bg = 'NONE', fg = title_bg, bold = true })
+  set(0, 'SnacksPickerPreviewCursorLine', { bg = s2 })
+  set(0, 'SnacksPickerBox', { bg = base, fg = text })
+  set(0, 'SnacksPickerBoxBorder', { bg = 'NONE', fg = b1 })
+
   set(0, 'CursorLine', { bg = cursorline })
   set(0, 'CursorColumn', { bg = cursorline })
   set(0, 'ColorColumn', { bg = cursorline })
@@ -218,7 +248,7 @@ function M.apply()
     set(0, name, { link = target })
   end
 
-  relayer('PmenuKind', t1)
+  relayer('PmenuKind', base)
   relayer('PmenuKindSel', s1)
   relayer('PmenuExtraSel', s1)
 end
