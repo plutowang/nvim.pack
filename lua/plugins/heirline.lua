@@ -129,6 +129,18 @@ vim.api.nvim_create_autocmd("User", {
 		schedule_fetch(ev.buf)
 	end,
 })
+vim.api.nvim_create_autocmd("BufDelete", {
+	group = "Heirline",
+	callback = function(ev)
+		_git_cache[ev.buf] = nil
+		local timer = _fetch_timers[ev.buf]
+		if timer then
+			timer:stop()
+			timer:close()
+			_fetch_timers[ev.buf] = nil
+		end
+	end,
+})
 
 -- ---------------------------------------------------------------------------
 -- Primitives

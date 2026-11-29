@@ -100,6 +100,9 @@ function M.context()
   end, { desc = 'Jump to context (upwards)' })
   vim.keymap.set('n', '<leader>tc', '<cmd>TSContext toggle<cr>', { desc = 'Toggle Treesitter Context' })
 
+end
+
+function M.textobjects()
   -- nvim-treesitter-textobjects
   require('nvim-treesitter-textobjects').setup {
     select = { lookahead = true },

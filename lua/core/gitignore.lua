@@ -57,7 +57,7 @@ local function filter_gitignore(cwd)
   -- Write the filtered file (docs lines removed) to a stable temp path.
   local dir = vim.fn.stdpath('cache') .. '/gitignore'
   vim.fn.mkdir(dir, 'p')
-  local out = dir .. '/docs-whitelist'
+  local out = dir .. '/docs-whitelist-' .. vim.fn.sha256(cwd):sub(1, 12)
   local f, err = io.open(out, 'w')
   if not f then
     vim.notify('core.gitignore: write error: ' .. (err or 'nil'), vim.log.levels.WARN)

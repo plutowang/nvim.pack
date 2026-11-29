@@ -9,15 +9,7 @@ local function float_title(text)
   return ' ' .. text .. ' '
 end
 
--- lazydev: configure Lua LSP for Neovim config/plugin development
-require('lazydev').setup {
-  library = {
-    { path = '${3rd}/luv/library', words = { 'vim%.uv' } },
-  },
-}
-
--- Mason: install LSP servers & tools
-require('mason').setup {}
+local lsp_detach_group = vim.api.nvim_create_augroup('nvimpack-lsp-detach', { clear = true })
 
 -- LspAttach autocmd: keymaps and features on buffer attach
 vim.api.nvim_create_autocmd('LspAttach', {
@@ -84,10 +76,11 @@ vim.api.nvim_create_autocmd('LspAttach', {
         callback = vim.lsp.buf.clear_references,
       })
       vim.api.nvim_create_autocmd('LspDetach', {
-        group = vim.api.nvim_create_augroup('nvimpack-lsp-detach', { clear = true }),
-        callback = function(event2)
+        group = lsp_detach_group,
+        buf = event.buf,
+        callback = function()
           vim.lsp.buf.clear_references()
-          vim.api.nvim_clear_autocmds { group = 'nvimpack-lsp-highlight', buf = event2.buf }
+          vim.api.nvim_clear_autocmds { group = 'nvimpack-lsp-highlight', buf = event.buf }
         end,
       })
     end
@@ -484,14 +477,6 @@ vim.list_extend(ensure_installed, {
   'ast-grep',
 })
 
-require('mason-tool-installer').setup {
-  ensure_installed = ensure_installed,
-  integrations = {
-    ['mason-nvim-dap'] = false,
-    ['mason-lspconfig'] = false,
-  },
-}
-
 for server_name, server_config in pairs(servers) do
   server_config.capabilities = vim.tbl_deep_extend('force', {}, capabilities, server_config.capabilities or {})
   vim.lsp.config(server_name, server_config)
@@ -547,5 +532,24 @@ local M = {}
 --- No-op: rustaceanvim self-configures via ftplugin/rust.lua when packadd'd.
 -- This function exists so the pack engine can reference mod = 'lsp', fn = 'rustacean'.
 function M.rustacean() end
+
+function M.lazydev()
+  require('lazydev').setup {
+    library = {
+      { path = '${3rd}/luv/library', words = { 'vim%.uv' } },
+    },
+  }
+end
+
+function M.mason()
+  require('mason').setup {}
+  require('mason-tool-installer').setup {
+    ensure_installed = ensure_installed,
+    integrations = {
+      ['mason-nvim-dap'] = false,
+      ['mason-lspconfig'] = false,
+    },
+  }
+end
 
 return M

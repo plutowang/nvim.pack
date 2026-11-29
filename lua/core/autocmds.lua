@@ -26,8 +26,6 @@ local _autosave_group = vim.api.nvim_create_augroup('nvimpack-autosave', { clear
 local function cancel_debounce()
   if _save_timer then
     _save_timer:stop()
-    _save_timer:close()
-    _save_timer = nil
   end
 end
 
@@ -45,7 +43,9 @@ vim.api.nvim_create_autocmd({ 'InsertLeave', 'TextChanged' }, {
   callback = function()
     if not is_saveable() then return end
     cancel_debounce()
-    _save_timer = vim.uv.new_timer()
+    if not _save_timer then
+      _save_timer = vim.uv.new_timer()
+    end
     _save_timer:start(3000, 0, vim.schedule_wrap(function()
       cancel_debounce()
       if is_saveable() then
@@ -68,6 +68,18 @@ vim.api.nvim_create_autocmd({ 'BufLeave', 'FocusLost' }, {
     cancel_debounce()
     if is_saveable() then
       vim.cmd('silent! write')
+    end
+  end,
+})
+
+vim.api.nvim_create_autocmd('VimLeavePre', {
+  desc = 'Close the autosave timer',
+  group = _autosave_group,
+  callback = function()
+    if _save_timer then
+      _save_timer:stop()
+      _save_timer:close()
+      _save_timer = nil
     end
   end,
 })

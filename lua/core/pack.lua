@@ -16,31 +16,42 @@ local packadded = {}
 -- Adds plugin directory to runtimepath AND sources its plugin/ files.
 -- Deduplicated via packadded table.
 local function packadd(name)
-  if not packadded[name] then
-    packadded[name] = true
-    vim.cmd.packadd(name)
+  if packadded[name] then
+    return true
   end
+  local ok, err = pcall(function()
+    vim.cmd.packadd(name)
+  end)
+  if not ok then
+    vim.notify('[pack] packadd ' .. name .. ': ' .. tostring(err), vim.log.levels.ERROR)
+    return false
+  end
+  packadded[name] = true
+  return true
 end
 
 --- Load a single registry entry: packadd declared plugins, then require the module.
 local function load_entry(entry)
   local load_key = entry.fn and (entry.mod .. '.' .. entry.fn) or entry.mod
   if loaded[load_key] then
-    return
+    return false
   end
-  loaded[load_key] = true
 
   if entry.packadd then
     for _, name in ipairs(entry.packadd) do
-      packadd(name)
+      if not packadd(name) then
+        return false
+      end
     end
   end
 
   local ok, mod = pcall(require, 'plugins.' .. entry.mod)
   if not ok then
     vim.notify('[pack] ' .. entry.mod .. ': ' .. tostring(mod), vim.log.levels.ERROR)
-    return
+    return false
   end
+
+  loaded[load_key] = true
 
   if entry.fn then
     if type(mod[entry.fn]) == 'function' then
@@ -52,6 +63,8 @@ local function load_entry(entry)
       vim.notify('[pack] ' .. entry.mod .. ' has no function ' .. entry.fn, vim.log.levels.ERROR)
     end
   end
+
+  return true
 end
 
 --- Set up the loading engine.

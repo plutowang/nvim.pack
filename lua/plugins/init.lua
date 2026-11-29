@@ -117,7 +117,7 @@ pack.setup({
   -- -------------------------------------------------------------------------
   { mod = 'snacks', fn = 'setup', event = 'VimEnter', packadd = { 'snacks.nvim' } },
   { mod = 'ui', fn = 'native',    event = 'VimEnter' },
-  { mod = 'ui', fn = 'bigfile',   event = 'VimEnter' },
+  { mod = 'ui', fn = 'bigfile' },
   { mod = 'ui', fn = 'quickfile', event = 'VimEnter' },
 
   -- -------------------------------------------------------------------------
@@ -126,10 +126,12 @@ pack.setup({
   -- { mod = 'lualine',    event = 'UIEnter', packadd = { 'lualine.nvim', 'nvim-web-devicons' } },
   { mod = 'heirline',   event = 'UIEnter', packadd = { 'heirline.nvim', 'nvim-web-devicons' } },
   { mod = 'ui',         fn = 'which_key', event = 'UIEnter', packadd = { 'which-key.nvim' } },
-  -- Loaded 1ms after startup so the plugin is on the runtimepath and
-  -- `:checkhealth opencode` resolves. Only keymaps are registered; no server is
-  -- contacted because `require('opencode')` happens inside each callback.
-  { mod = 'opencode',   fn = 'setup', defer = 1, packadd = { 'opencode.nvim' } },
+  { mod = 'opencode',   fn = 'setup', keys = {
+      { '<leader>oa', mode = { 'n', 'x' }, desc = '[O]penCode [A]sk' },
+      { '<leader>os', mode = { 'n', 'x' }, desc = '[O]penCode [S]elect' },
+      { 'go', mode = 'n', desc = 'Send range to OpenCode' },
+      { 'goo', mode = 'n', desc = 'Send line to OpenCode' },
+    }, packadd = { 'opencode.nvim' } },
   { mod = 'navigation', event = 'UIEnter', packadd = { 'flash.nvim', 'nvim-spider' } },
   { mod = 'editing',    fn = 'base_ui', event = 'UIEnter', packadd = { 'indent-blankline.nvim' } },
   { mod = 'editing',    fn = 'pairs',   event = { 'InsertEnter', 'CmdlineEnter' }, packadd = { 'blink.lib', 'blink.pairs' } },
@@ -152,15 +154,18 @@ pack.setup({
   -- BufReadPre / BufNewFile (core file-level features)
   -- -------------------------------------------------------------------------
   { mod = 'treesitter', fn = 'base',    event = { 'BufReadPre', 'BufNewFile' }, packadd = { 'nvim-treesitter' } },
-  { mod = 'lsp',                        event = { 'BufReadPre', 'BufNewFile' }, packadd = { 'mason.nvim', 'mason-tool-installer.nvim', 'lazydev.nvim' } },
+  { mod = 'lsp',                        event = { 'BufReadPre', 'BufNewFile' } },
+  { mod = 'lsp', fn = 'lazydev',        event = 'FileType', pattern = { 'lua' }, packadd = { 'lazydev.nvim' } },
+  { mod = 'lsp', fn = 'mason',          defer = 50, packadd = { 'mason.nvim', 'mason-tool-installer.nvim' } },
   { mod = 'lsp', fn = 'rustacean',      event = { 'BufReadPre', 'BufNewFile' }, pattern = { '*.rs' }, packadd = { 'rustaceanvim' } },
   { mod = 'tools', fn = 'crates',       event = { 'BufRead', 'BufNewFile' }, pattern = { 'Cargo.toml' }, packadd = { 'plenary.nvim', 'crates.nvim' } },
-  { mod = 'git',        fn = 'signs',   event = { 'BufReadPre', 'BufNewFile' }, packadd = { 'gitsigns.nvim', 'plenary.nvim' } },
-  { mod = 'treesitter', fn = 'context', event = { 'BufReadPre', 'BufNewFile' }, packadd = { 'nvim-treesitter-context', 'nvim-treesitter-textobjects' } },
+  { mod = 'git',        fn = 'signs',   event = { 'BufReadPost', 'BufNewFile' }, packadd = { 'gitsigns.nvim', 'plenary.nvim' } },
+  { mod = 'treesitter', fn = 'context', event = 'UIEnter', packadd = { 'nvim-treesitter-context' } },
+  { mod = 'treesitter', fn = 'textobjects', event = 'UIEnter', packadd = { 'nvim-treesitter-textobjects' } },
   -- -------------------------------------------------------------------------
   -- InsertEnter / CmdlineEnter (completion)
   -- -------------------------------------------------------------------------
-  { mod = 'completion', event = { 'InsertEnter', 'CmdlineEnter' }, packadd = { 'lazydev.nvim', 'blink.lib', 'blink.cmp' } },
+  { mod = 'completion', event = { 'InsertEnter', 'CmdlineEnter' }, packadd = { 'blink.lib', 'blink.cmp' } },
 
   -- -------------------------------------------------------------------------
   -- BufWritePre (formatting on save — conform has its own internal guard)
@@ -245,10 +250,10 @@ pack.setup({
   -- -------------------------------------------------------------------------
   -- Deferred (idle — load after defer ms)
   -- -------------------------------------------------------------------------
-  { mod = 'deferred', fn = 'markdown',      defer = 1,  packadd = { 'render-markdown.nvim' } },
+  { mod = 'deferred', fn = 'markdown',      event = { 'BufReadPre', 'BufNewFile' }, pattern = { '*.md', '*.markdown' }, packadd = { 'render-markdown.nvim' } },
   { mod = 'deferred', fn = 'images',        event = { 'BufReadPre', 'BufNewFile' }, pattern = { '*.md', '*.markdown' }, packadd = { 'snacks.nvim' } },
-  { mod = 'deferred', fn = 'colorizer',     defer = 1,  packadd = { 'nvim-colorizer.lua' } },
+  { mod = 'deferred', fn = 'colorizer',     defer = 50, packadd = { 'nvim-colorizer.lua' } },
   { mod = 'deferred', fn = 'guess_indent',  defer = 1,  packadd = { 'guess-indent.nvim' } },
-  { mod = 'deferred', fn = 'todo_comments', defer = 1,  packadd = { 'todo-comments.nvim', 'plenary.nvim' } },
+  { mod = 'deferred', fn = 'todo_comments', defer = 50, packadd = { 'todo-comments.nvim', 'plenary.nvim' } },
 
 })
