@@ -26,12 +26,12 @@ function M.base()
   vim.defer_fn(function()
     local ensure_installed = {
       'angular', 'astro', 'bash', 'c', 'diff', 'cpp', 'sql',
-      'css', 'go', 'graphql', 'html', 'http', 'javascript',
+      'css', 'dart', 'go', 'graphql', 'html', 'http', 'javascript',
       'json', 'lua', 'luadoc', 'markdown', 'markdown_inline',
       'query', 'python', 'regex', 'rust', 'toml', 'tsx', 'typescript',
       'vim', 'vimdoc', 'xml', 'yaml', 'zig', 'git_config',
       'gitcommit', 'git_rebase', 'gitignore', 'gitattributes',
-      'gowork', 'gomod', 'gosum', 'gotmpl', 'comment',
+      'gowork', 'gomod', 'gosum', 'gotmpl', 'comment', 'proto',
     }
 
     local installed = require('nvim-treesitter.config').get_installed()

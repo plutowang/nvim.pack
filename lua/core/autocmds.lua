@@ -154,6 +154,26 @@ vim.api.nvim_create_autocmd('PackChanged', {
         end
       end)
     end
+
+    -- blink.pairs: download the prebuilt parser binary
+    if name == 'blink.pairs' then
+      vim.schedule(function()
+        pcall(function() vim.cmd.packadd('blink.lib') end)
+        pcall(function() vim.cmd.packadd('blink.pairs') end)
+        local ok, err = pcall(function()
+          require('blink.pairs').download():pwait(60000)
+        end)
+        if ok then
+          vim.notify('blink.pairs prebuilt binary downloaded', vim.log.levels.INFO)
+        else
+          vim.notify(
+            'blink.pairs download failed: ' .. tostring(err)
+              .. ' — run :lua require("blink.pairs").build()',
+            vim.log.levels.ERROR
+          )
+        end
+      end)
+    end
   end,
 })
 

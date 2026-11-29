@@ -1,5 +1,5 @@
 -- Heirline statusline and winbar configuration
--- Design: Flat + Accent — mode-colored surround, two subtle surface1 islands, flat colored FG elsewhere
+-- Design: Flat + Accent — mode-colored pill, one subtle surface0 island, flat colored FG elsewhere
 local heirline = require("heirline")
 local conditions = require("heirline.conditions")
 local utils = require("heirline.utils")
@@ -135,7 +135,6 @@ vim.api.nvim_create_autocmd("User", {
 -- ---------------------------------------------------------------------------
 local Space = { provider = " " }
 local Align = { provider = "%=" }
-local Separator = { provider = " ", hl = { fg = "surface2" } }
 
 -- ---------------------------------------------------------------------------
 -- Mode
@@ -182,22 +181,29 @@ local Mode = {
 			["!"] = "SHELL",
 			t = "TERMINAL",
 		},
-		mode_icons = {
-			n = "\u{f0da0}",
-			i = "\u{f09de}",
-			v = "\u{f00fd}",
-			V = "\u{f00fd}",
-			["\22"] = "\u{f00fd}",
-			c = "\u{f0633}",
-			R = "\u{f06d4}",
-			t = "\u{f018d}",
+		mode_short = {
+			n = "N",
+			i = "I",
+			v = "V",
+			V = "V",
+			["\22"] = "V",
+			c = "C",
+			R = "R",
+			t = "T",
 		},
 	},
-	provider = function(self)
-		local m = self.mode:sub(1, 1)
-		local icon = self.mode_icons[m] or "\u{f0da0}"
-		return " " .. icon .. " %2(" .. self.mode_names[self.mode] .. "%) "
-	end,
+	flexible = 1,
+	{
+		provider = function(self)
+			return " " .. (self.mode_names[self.mode] or self.mode:upper()) .. " "
+		end,
+	},
+	{
+		provider = function(self)
+			local m = self.mode:sub(1, 1)
+			return " " .. (self.mode_short[self.mode] or m:upper()) .. " "
+		end,
+	},
 	hl = function(self)
 		return { bg = self:mode_color(), fg = "mantle", bold = true }
 	end,
@@ -253,7 +259,7 @@ local FileFlags = {
 }
 
 -- ---------------------------------------------------------------------------
--- Filename only (for statusline island)
+-- Filename only
 -- ---------------------------------------------------------------------------
 local FileName = {
 	restrict = { hl = true },
@@ -263,19 +269,6 @@ local FileName = {
 	end,
 	hl = { bold = true },
 }
-
--- ---------------------------------------------------------------------------
--- Filename island (surface1 accent surround — name only)
--- ---------------------------------------------------------------------------
-local FileNameIsland = utils.surround({ "\u{e0b6}", "\u{e0b4}" }, "surface1", {
-	init = function(self)
-		self.filename = vim.api.nvim_buf_get_name(0)
-	end,
-	hl = { bg = "surface1", fg = "text" },
-	FileIcon,
-	FileName,
-	FileFlags,
-})
 
 -- ---------------------------------------------------------------------------
 -- Git branch  (  branch-name ↑2 ↓1)
@@ -387,29 +380,6 @@ local MacroRec = {
 		end,
 		hl = { fg = "red", bold = true },
 	}),
-}
-
--- ---------------------------------------------------------------------------
--- Search count (visible when cmdheight=0 and search is active)
--- ---------------------------------------------------------------------------
-local SearchCount = {
-	condition = function()
-		return vim.v.hlsearch ~= 0 and vim.o.cmdheight == 0
-	end,
-	init = function(self)
-		local ok, search = pcall(vim.fn.searchcount)
-		if ok and search.total then
-			self.search = search
-		end
-	end,
-	provider = function(self)
-		local s = self.search
-		if not s then
-			return ""
-		end
-		return string.format("[%d/%d]", s.current, math.min(s.total, s.maxcount))
-	end,
-	hl = { fg = "subtext0" },
 }
 
 -- ---------------------------------------------------------------------------
@@ -639,7 +609,9 @@ local LSPStatus = {
 		end
 		return ''
 	end,
-	hl = { fg = 'lavender', italic = true },
+	hl = function(self)
+		return { fg = self:mode_color(), italic = true }
+	end,
 }
 
 -- ---------------------------------------------------------------------------
@@ -679,7 +651,7 @@ local FileEncoding = {
 		end
 		return enc:upper() .. " "
 	end,
-	hl = { fg = "subtext0", italic = true },
+	hl = { fg = "subtext1", italic = true },
 }
 
 local FileFormat = {
@@ -691,7 +663,7 @@ local FileFormat = {
 		local symbols = { dos = "\u{f0d72}", mac = "\u{f0035}" }
 		return (symbols[fmt] or fmt) .. " "
 	end,
-	hl = { fg = "subtext0" },
+	hl = { fg = "subtext1" },
 }
 
 local FileType = {
@@ -703,11 +675,11 @@ local FileType = {
 }
 
 -- ---------------------------------------------------------------------------
--- Location & progress
+-- Location
 -- ---------------------------------------------------------------------------
 local Location = {
-	provider = "%l/%L:%c %P",
-	hl = { fg = "subtext0" },
+	provider = "%l/%L:%c",
+	hl = { fg = "subtext1" },
 }
 
 -- ---------------------------------------------------------------------------
@@ -729,15 +701,36 @@ local ScrollBar = {
 }
 
 -- ---------------------------------------------------------------------------
--- Right info island (surface1 accent surround)
+-- Right info island (surface0 accent surround)
 -- ---------------------------------------------------------------------------
-local RightInfoIsland = utils.surround({ "\u{e0b6}", "\u{e0b4}" }, "surface1", {
-	hl = { bg = "surface1", fg = "text" },
+local InfoSeparator = {
+	provider = " \u{2502} ",
+	hl = { fg = "overlay0" },
+}
+
+local function info_separator(condition)
+	return {
+		condition = condition,
+		provider = InfoSeparator.provider,
+		hl = InfoSeparator.hl,
+	}
+end
+
+local RightInfoIsland = utils.surround({ "\u{e0b6}", "\u{e0b4}" }, "surface0", {
+	hl = { bg = "surface0", fg = "text" },
 	Badges,
 	FileEncoding,
 	FileFormat,
+	Diagnostics,
+	info_separator(function()
+		return conditions.has_diagnostics() and _lsp_attached
+	end),
+	LSPStatus,
+	info_separator(function()
+		return conditions.has_diagnostics() or _lsp_attached
+	end),
 	FileType,
-	Space,
+	InfoSeparator,
 	Location,
 })
 
@@ -749,20 +742,13 @@ local RightInfoIsland = utils.surround({ "\u{e0b6}", "\u{e0b4}" }, "surface1", {
 local DefaultStatusline = {
 	Mode,
 	Space,
-	FileNameIsland,
-	Space,
 	GitBranch,
 	GitDiff,
 	MacroRec,
 	Align,
-	SearchCount,
-	Space,
-	Diagnostics,
 	Space,
 	Spell,
 	Paste,
-	LSPStatus,
-	Separator,
 	RightInfoIsland,
 	Space,
 	ScrollBar,
@@ -824,10 +810,8 @@ local TerminalStatusline = {
 local InactiveStatusline = {
 	condition = conditions.is_not_active,
 	{
-		provider = function(self)
-			local m = self.mode:sub(1, 1)
-			local icon = self.mode_icons[m] or "\u{f0da0}"
-			return " " .. icon .. " "
+		provider = function()
+			return " " .. vim.fn.mode(1):upper() .. " "
 		end,
 		hl = { fg = "overlay0" },
 	},
@@ -902,7 +886,7 @@ local WinBarFileIcon = {
 		return self.icon and (self.icon .. " ") or ""
 	end,
 	hl = function(self)
-		return { fg = self.icon_color }
+		return { fg = conditions.is_active() and self.icon_color or "overlay0" }
 	end,
 }
 
@@ -920,54 +904,68 @@ local function drop_leading(path, n)
 	return "\u{2026}" .. PATH_SEP .. path:sub(pos)
 end
 
-local WinBarFilePath = {
-	flexible = 2,
+local WinBarDir = {
+	flexible = 1,
 	init = function(self)
 		self.relpath = vim.fn.fnamemodify(self.filename, ":.")
-		if self.relpath == "" then
-			self.relpath = "[No Name]"
-		end
+		local dir = vim.fn.fnamemodify(self.relpath, ":h")
+		self.dir = (dir == "." or dir == "") and "" or dir
+	end,
+	{
+		provider = function(self)
+			return self.dir ~= "" and (self.dir .. " \u{203a} ") or ""
+		end,
+	},
+	{
+		provider = function(self)
+			local d = drop_leading(self.dir, 1)
+			return d and (d .. " \u{203a} ") or ""
+		end,
+	},
+	{
+		provider = function(self)
+			local d = drop_leading(self.dir, 2)
+			return d and (d .. " \u{203a} ") or ""
+		end,
+	},
+	{
+		provider = function(self)
+			local d = drop_leading(self.dir, 3)
+			return d and (d .. " \u{203a} ") or ""
+		end,
+	},
+	{
+		provider = function(self)
+			local d = drop_leading(self.dir, 4)
+			return d and (d .. " \u{203a} ") or ""
+		end,
+	},
+	{
+		provider = function(self)
+			local d = drop_leading(self.dir, 5)
+			return d and (d .. " \u{203a} ") or ""
+		end,
+	},
+	{ provider = "" },
+	hl = { fg = "overlay0" },
+}
+
+local WinBarBase = {
+	init = function(self)
 		self.basename = vim.fn.fnamemodify(self.filename, ":t")
 		if self.basename == "" then
 			self.basename = "[No Name]"
 		end
 	end,
-	{
-		provider = function(self)
-			return self.relpath
-		end,
-	},
-	{
-		provider = function(self)
-			return drop_leading(self.relpath, 1) or self.basename
-		end,
-	},
-	{
-		provider = function(self)
-			return drop_leading(self.relpath, 2) or self.basename
-		end,
-	},
-	{
-		provider = function(self)
-			return drop_leading(self.relpath, 3) or self.basename
-		end,
-	},
-	{
-		provider = function(self)
-			return drop_leading(self.relpath, 4) or self.basename
-		end,
-	},
-	{
-		provider = function(self)
-			return drop_leading(self.relpath, 5) or self.basename
-		end,
-	},
-	{
-		provider = function(self)
-			return self.basename
-		end,
-	},
-	hl = { bold = true },
+	provider = function(self)
+		return self.basename
+	end,
+	hl = function(self)
+		return {
+			fg = conditions.is_active() and "text" or "overlay0",
+			bold = conditions.is_active(),
+		}
+	end,
 }
 
 local WinBarFlags = {
@@ -997,13 +995,22 @@ local WinBar = {
 		end
 	end,
 	WinBarFileIcon,
-	WinBarFilePath,
+	WinBarDir,
+	WinBarBase,
 	WinBarFlags,
 }
 
 -- ===========================================================================
 -- TabLine (Bufferline)
 -- ===========================================================================
+
+local function listed_file_buffers()
+	return vim.tbl_filter(function(buf)
+		return vim.api.nvim_get_option_value("buflisted", { buf = buf })
+			and vim.api.nvim_get_option_value("buftype", { buf = buf }) == ""
+			and vim.api.nvim_buf_get_name(buf) ~= ""
+	end, vim.api.nvim_list_bufs())
+end
 
 -- Buffer number label (position index in buflist, not internal bufnr)
 local TablineBufnr = {
@@ -1120,8 +1127,9 @@ end, { TablineFileNameBlock, TablineCloseButton })
 -- Build the bufferline using heirline's make_buflist
 local BufferLine = utils.make_buflist(
 	TablineBufferBlock,
-	{ provider = "\u{f104} ", hl = { fg = "overlay0" } }, -- left truncation
-	{ provider = " \u{f105}", hl = { fg = "overlay0" } } -- right truncation
+	{ provider = "\u{f104} ", hl = { fg = "overlay0" } },
+	{ provider = " \u{f105}", hl = { fg = "overlay0" } },
+	listed_file_buffers
 )
 
 -- Tab pages (shown only when ≥2 tabs)
@@ -1149,9 +1157,7 @@ local TabPages = {
 -- Build bufnr → position index map once per tabline render (O(M) scan, not O(N×M))
 local TabLine = {
 	init = function(self)
-		local bufs = vim.tbl_filter(function(b)
-			return vim.api.nvim_get_option_value("buflisted", { buf = b })
-		end, vim.api.nvim_list_bufs())
+		local bufs = listed_file_buffers()
 		self._buf_indices = {}
 		for i, b in ipairs(bufs) do
 			self._buf_indices[b] = i
@@ -1161,8 +1167,20 @@ local TabLine = {
 	TabPages,
 }
 
--- Show tabline always (2) or auto (1); hide when only 1 listed buffer
-vim.o.showtabline = 2
+local tabline_group = vim.api.nvim_create_augroup("HeirlineTabline", { clear = true })
+
+local function update_showtabline()
+	local bufs = listed_file_buffers()
+	local tabs = #vim.api.nvim_list_tabpages()
+	vim.o.showtabline = (#bufs > 1 or tabs > 1) and 2 or 0
+end
+
+vim.api.nvim_create_autocmd(
+	{ "BufAdd", "BufDelete", "BufEnter", "TabEnter", "TabNew", "TabClosed" },
+	{ group = tabline_group, callback = update_showtabline }
+)
+
+update_showtabline()
 
 -- ===========================================================================
 -- Setup

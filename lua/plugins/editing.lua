@@ -29,36 +29,22 @@ function M.base_ui()
       },
     },
   })
-
-  -- rainbow-delimiters
-  local rainbow_delimiters = require('rainbow-delimiters')
-  vim.g.rainbow_delimiters = {
-    strategy = {
-      [''] = rainbow_delimiters.strategy['global'],
-      vim = rainbow_delimiters.strategy['local'],
-    },
-    query = {
-      [''] = 'rainbow-delimiters',
-      lua = 'rainbow-blocks',
-    },
-    priority = {
-      [''] = 110,
-      lua = 210,
-    },
-    highlight = {
-      'RainbowDelimiterRed',
-      'RainbowDelimiterYellow',
-      'RainbowDelimiterBlue',
-      'RainbowDelimiterOrange',
-      'RainbowDelimiterGreen',
-      'RainbowDelimiterViolet',
-      'RainbowDelimiterCyan',
-    },
-  }
 end
 
-function M.autopairs()
-  require('nvim-autopairs').setup({})
+function M.pairs()
+  require('blink.pairs').setup({
+    highlights = {
+      groups = {
+        'BlinkPairsRed',
+        'BlinkPairsPeach',
+        'BlinkPairsYellow',
+        'BlinkPairsGreen',
+        'BlinkPairsSky',
+        'BlinkPairsBlue',
+        'BlinkPairsMauve',
+      },
+    },
+  })
 end
 
 function M.surround()
@@ -87,7 +73,7 @@ function M.format()
   require('conform').setup {
     notify_on_error = true,
     format_on_save = function(bufnr)
-      local disable_filetypes = { c = true, cpp = true }
+      local disable_filetypes = { c = true, cpp = true, dart = true }
       if disable_filetypes[vim.bo[bufnr].filetype] then
         return nil
       else
@@ -101,6 +87,7 @@ function M.format()
       lua = { 'stylua' },
       go = { 'goimports', 'gofmt' },
       rust = { 'rustfmt', lsp_format = 'fallback' },
+      dart = { 'dart_format' },
       zig = { 'zig_fmt' },
       javascript = { 'prettierd', 'prettier', stop_after_first = true },
       typescript = { 'prettierd', 'prettier', stop_after_first = true },

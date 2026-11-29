@@ -165,8 +165,14 @@ Mason auto-installs LSP servers, but some servers need language runtimes:
 | Zig        | `zig`            | `brew install zig`          | `zls`                            |
 | HTML/CSS   | (none extra)     | —                           | `html`, `tailwindcss`            |
 | GraphQL    | (none extra)     | —                           | `graphql`                        |
+| Protobuf   | (none extra)     | —                           | `buf_ls`                         |
 | Astro      | `node` / `npm`   | `brew install node`         | `astro`                          |
 | C/C++      | `clangd`         | `brew install llvm`         | `clangd`                         |
+| Dart       | `dart`           | Flutter SDK (bundled)       | `dartls` (SDK analysis server)   |
+
+`dartls` is not a Mason package: it ships inside the Dart SDK. It is registered
+only when `dart` resolves on `PATH`, and `.dart` files are formatted manually
+(`<leader>f`) because `dart format` rewrites whole files.
 
 ### Optional — Markdown (images & Mermaid diagrams)
 

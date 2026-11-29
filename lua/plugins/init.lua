@@ -27,6 +27,7 @@ vim.pack.add({
   -- Completion (blink.cmp v2 tracks main; the lock pins the exact rev)
   'https://github.com/saghen/blink.lib',
   { src = 'https://github.com/saghen/blink.cmp', version = 'main' },
+  { src = 'https://github.com/saghen/blink.pairs', version = vim.version.range('*') },
 
   -- Formatting
   'https://github.com/stevearc/conform.nvim',
@@ -41,10 +42,8 @@ vim.pack.add({
   'https://github.com/sindrets/diffview.nvim',
 
   -- Editing enhancements
-  'https://github.com/windwp/nvim-autopairs',
   'https://github.com/lukas-reineke/indent-blankline.nvim',
   'https://github.com/MagicDuck/grug-far.nvim',
-  'https://github.com/HiPhish/rainbow-delimiters.nvim',
   'https://github.com/kylechui/nvim-surround',
   'https://github.com/Wansmer/treesj',
 
@@ -77,6 +76,7 @@ vim.pack.add({
   -- (nvim-genghis and persistence.nvim replaced by native implementations in tools.lua and core/autocmds.lua)
 
   -- Language-specific
+  { src = 'https://github.com/saecki/crates.nvim', version = 'v0.7.1' },
   'https://github.com/folke/snacks.nvim',
   'https://github.com/MeanderingProgrammer/render-markdown.nvim',
 
@@ -131,8 +131,8 @@ pack.setup({
   -- contacted because `require('opencode')` happens inside each callback.
   { mod = 'opencode',   fn = 'setup', defer = 1, packadd = { 'opencode.nvim' } },
   { mod = 'navigation', event = 'UIEnter', packadd = { 'flash.nvim', 'nvim-spider' } },
-  { mod = 'editing',    fn = 'base_ui',    event = 'UIEnter', packadd = { 'indent-blankline.nvim', 'rainbow-delimiters.nvim' } },
-  { mod = 'editing',    fn = 'autopairs',  event = { 'InsertEnter', 'CmdlineEnter' }, packadd = { 'nvim-autopairs' } },
+  { mod = 'editing',    fn = 'base_ui', event = 'UIEnter', packadd = { 'indent-blankline.nvim' } },
+  { mod = 'editing',    fn = 'pairs',   event = { 'InsertEnter', 'CmdlineEnter' }, packadd = { 'blink.lib', 'blink.pairs' } },
   { mod = 'editing',    fn = 'surround',   keys = {
     { 'ys', mode = 'n', desc = 'Add Surround' },
     { 'cs', mode = 'n', desc = 'Change Surround' },
@@ -154,6 +154,7 @@ pack.setup({
   { mod = 'treesitter', fn = 'base',    event = { 'BufReadPre', 'BufNewFile' }, packadd = { 'nvim-treesitter' } },
   { mod = 'lsp',                        event = { 'BufReadPre', 'BufNewFile' }, packadd = { 'mason.nvim', 'mason-tool-installer.nvim', 'lazydev.nvim' } },
   { mod = 'lsp', fn = 'rustacean',      event = { 'BufReadPre', 'BufNewFile' }, pattern = { '*.rs' }, packadd = { 'rustaceanvim' } },
+  { mod = 'tools', fn = 'crates',       event = { 'BufRead', 'BufNewFile' }, pattern = { 'Cargo.toml' }, packadd = { 'plenary.nvim', 'crates.nvim' } },
   { mod = 'git',        fn = 'signs',   event = { 'BufReadPre', 'BufNewFile' }, packadd = { 'gitsigns.nvim', 'plenary.nvim' } },
   { mod = 'treesitter', fn = 'context', event = { 'BufReadPre', 'BufNewFile' }, packadd = { 'nvim-treesitter-context', 'nvim-treesitter-textobjects' } },
   -- -------------------------------------------------------------------------

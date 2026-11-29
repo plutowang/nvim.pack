@@ -322,4 +322,15 @@ function M.productivity()
   vim.keymap.set('n', '<leader>uu', '<cmd>Undotree<cr>', { desc = '[U]ndotree toggle' })
 end
 
+function M.crates()
+  require('crates').setup({
+    lsp = {
+      enabled = true,
+      actions = true,
+      completion = true,
+      hover = true,
+    },
+  })
+end
+
 return M

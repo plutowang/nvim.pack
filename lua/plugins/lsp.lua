@@ -37,13 +37,13 @@ vim.api.nvim_create_autocmd('LspAttach', {
 
     map('grn', vim.lsp.buf.rename, '[R]e[n]ame')
     map('gra', vim.lsp.buf.code_action, '[G]oto Code [A]ction', { 'n', 'x' })
-    map('grr', snacks_picker('lsp_references', { auto_confirm = false }), '[G]oto [R]eferences')
-    map('gri', snacks_picker('lsp_implementations', { auto_confirm = false }), '[G]oto [I]mplementation')
-    map('grd', snacks_picker('lsp_definitions', { auto_confirm = false }), '[G]oto [D]efinition')
+    map('grr', snacks_picker('lsp_references'), '[G]oto [R]eferences')
+    map('gri', snacks_picker('lsp_implementations'), '[G]oto [I]mplementation')
+    map('grd', snacks_picker('lsp_definitions'), '[G]oto [D]efinition')
     map('grD', vim.lsp.buf.declaration, '[G]oto [D]eclaration')
     map('gO', snacks_picker('lsp_symbols'), 'Open Document Symbols')
     map('gW', snacks_picker('lsp_workspace_symbols'), 'Open Workspace Symbols')
-    map('grt', snacks_picker('lsp_type_definitions', { auto_confirm = false }), '[G]oto [T]ype Definition')
+    map('grt', snacks_picker('lsp_type_definitions'), '[G]oto [T]ype Definition')
 
     -- Native floats routed through vim.lsp.buf.* opts (vim.lsp.with is deprecated).
     map('K', function()
@@ -321,6 +321,17 @@ local function get_angular_core_version(root_dir)
 end
 
 local servers = {
+  -- buf lsp is built into the buf CLI; it serves Buf modules and workspaces.
+  -- It expects to run from the directory containing buf.yaml (or the repo root).
+  buf_ls = {
+    cmd = { 'buf', 'lsp', 'serve', '--log-format=text' },
+    filetypes = { 'proto' },
+    root_markers = { 'buf.yaml', '.git' },
+    -- buf lsp serve is designed to handle multiple workspaces in one process.
+    reuse_client = function(client, config)
+      return client.name == config.name
+    end,
+  },
   -- angularls is handled separately below via vim.lsp.start() autocmd
   -- because it requires dynamic cmd construction (probe locations, Angular version)
   -- that cannot be done via vim.lsp.config/enable (root_dir config updates
@@ -437,11 +448,24 @@ local servers = {
   },
 }
 
+-- Dart analysis server ships inside the Dart SDK (bundled with Flutter), so it
+-- is not managed by Mason. Register only when the SDK is on PATH; otherwise
+-- opening a .dart buffer would log a spawn error every time.
+local dart_bin = vim.fn.exepath('dart')
+if dart_bin ~= '' then
+  servers.dartls = {
+    cmd = { dart_bin, 'language-server', '--protocol=lsp' },
+    filetypes = { 'dart' },
+    root_markers = { 'pubspec.yaml', 'analysis_options.yaml', '.dart_tool', '.git' },
+  }
+end
+
 -- Mapping: lspconfig name → Mason package name
 -- Used to install LSP servers via mason-tool-installer (since mason-lspconfig is removed).
 -- When adding a new server, add an entry here AND in the `servers` table above.
 local lsp_to_mason = {
   angularls = 'angular-language-server',
+  buf_ls = 'buf',
   graphql = 'graphql-language-service-cli',
   astro = 'astro-language-server',
   gopls = 'gopls',
