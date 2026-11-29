@@ -87,7 +87,26 @@ function M.setup()
       },
       sources = {
         explorer = {
-          layout = { preset = 'sidebar', layout = { width = 0.15, min_width = 30 } },
+          layout = {
+            preset = 'sidebar',
+            layout = {
+              width = 0.15,
+              min_width = 30,
+              height = 0,
+              position = 'left',
+              backdrop = false,
+              border = 'none',
+              box = 'vertical',
+              {
+                win = 'input',
+                height = 1,
+                border = { '', '─', '', '', '', '─', '', '' },
+                title = '{title} {live} {flags}',
+                title_pos = 'left',
+              },
+              { win = 'list', border = 'none' },
+            },
+          },
           auto_close = false,
           jump = { close = false },
           hidden = false,

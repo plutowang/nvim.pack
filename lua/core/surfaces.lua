@@ -184,7 +184,6 @@ function M.apply()
   local d = M.derive()
   local base = parse_hex(d.canvas_bg)
   local t1 = parse_hex(d.tier1)
-  local b1, b2 = parse_hex(d.border1), parse_hex(d.border2)
   local s1, s2 = parse_hex(d.sel1), parse_hex(d.sel2)
   local text, accent = parse_hex(d.text), parse_hex(d.accent)
   local muted, sep, thumb = parse_hex(d.muted), parse_hex(d.separator), parse_hex(d.thumb)
@@ -196,15 +195,15 @@ function M.apply()
   -- Float body: light, readable; border/title remain transparent so the
   -- rounded silhouette is a line, not a filled second rectangle.
   set(0, 'NormalFloat', { bg = base, fg = text })
-  set(0, 'FloatBorder', { bg = 'NONE', fg = b1 })
+  set(0, 'FloatBorder', { bg = 'NONE', fg = sep })
   set(0, 'FloatTitle', { bg = 'NONE', fg = title_bg, bold = true })
   set(0, 'FloatFooter', { bg = 'NONE', fg = muted, italic = true })
 
-  -- Popup menu: body on base, hairline border, distinct selected row.
-  set(0, 'Pmenu', { bg = base, fg = text })
-  set(0, 'PmenuBorder', { bg = 'NONE', fg = b1 })
-  set(0, 'PmenuSel', { bg = s1, fg = text, bold = true })
-  set(0, 'PmenuSbar', { bg = base })
+  -- Popup menu: tinted body, hairline border, distinct selected row.
+  set(0, 'Pmenu', { bg = t1, fg = text })
+  set(0, 'PmenuBorder', { bg = 'NONE', fg = sep })
+  set(0, 'PmenuSel', { bg = 'NONE', fg = title_bg, bold = true })
+  set(0, 'PmenuSbar', { bg = t1 })
   set(0, 'PmenuThumb', { bg = thumb })
   set(0, 'PmenuMatch', { fg = accent })
   set(0, 'PmenuMatchSel', { fg = accent, bold = true })
@@ -212,7 +211,7 @@ function M.apply()
   -- Documentation floats: one step warmer/darker than the body, still a
   -- single material; border and title use transparent backgrounds.
   set(0, 'FloatDoc', { bg = t1, fg = text })
-  set(0, 'FloatDocBorder', { bg = 'NONE', fg = b2 })
+  set(0, 'FloatDocBorder', { bg = 'NONE', fg = sep })
   set(0, 'FloatDocTitle', { bg = 'NONE', fg = title_bg, bold = true })
   set(0, 'BlinkCmpDocSeparator', { fg = sep, bg = t1 })
   set(0, 'BlinkCmpDocCursorLine', { bg = s2 })
@@ -227,18 +226,29 @@ function M.apply()
   -- The installed Snacks version maps child windows to SnacksPicker* groups,
   -- not only SnacksNormal/InputNormal; define the actual groups it uses.
   set(0, 'SnacksPickerInput', { bg = t1, fg = text })
-  set(0, 'SnacksPickerInputBorder', { bg = 'NONE', fg = b1 })
+  set(0, 'SnacksPickerInputBorder', { bg = 'NONE', fg = sep })
   set(0, 'SnacksPickerInputTitle', { bg = 'NONE', fg = title_bg, bold = true })
   set(0, 'SnacksPickerList', { bg = base, fg = text })
-  set(0, 'SnacksPickerListBorder', { bg = 'NONE', fg = b1 })
+  set(0, 'SnacksPickerListBorder', { bg = 'NONE', fg = sep })
   set(0, 'SnacksPickerListTitle', { bg = 'NONE', fg = title_bg, bold = true })
   set(0, 'SnacksPickerListCursorLine', { bg = s1, fg = text })
   set(0, 'SnacksPickerPreview', { bg = t1, fg = text })
-  set(0, 'SnacksPickerPreviewBorder', { bg = 'NONE', fg = b1 })
+  set(0, 'SnacksPickerPreviewBorder', { bg = 'NONE', fg = sep })
   set(0, 'SnacksPickerPreviewTitle', { bg = 'NONE', fg = title_bg, bold = true })
   set(0, 'SnacksPickerPreviewCursorLine', { bg = s2 })
   set(0, 'SnacksPickerBox', { bg = base, fg = text })
-  set(0, 'SnacksPickerBoxBorder', { bg = 'NONE', fg = b1 })
+  set(0, 'SnacksPickerBoxBorder', { bg = 'NONE', fg = sep })
+
+  local visual_bg = mix(base, title_bg, 0.10)
+  set(0, 'Visual', { bg = visual_bg })
+  set(0, 'VisualNOS', { bg = visual_bg, bold = true })
+
+  -- LSP document references: a quiet gray one step above CursorLine so they
+  -- stay readable without becoming a saturated color block.
+  local reference_bg = mix(base, sep, 0.22)
+  set(0, 'LspReferenceText', { bg = reference_bg })
+  set(0, 'LspReferenceRead', { bg = reference_bg })
+  set(0, 'LspReferenceWrite', { bg = reference_bg })
 
   set(0, 'CursorLine', { bg = cursorline })
   set(0, 'CursorColumn', { bg = cursorline })
@@ -248,7 +258,7 @@ function M.apply()
     set(0, name, { link = target })
   end
 
-  relayer('PmenuKind', base)
+  relayer('PmenuKind', t1)
   relayer('PmenuKindSel', s1)
   relayer('PmenuExtraSel', s1)
 end

@@ -62,7 +62,7 @@ require("blink.cmp").setup({
 			winblend = 12,
 			max_height = 15,
 			scrolloff = 2,
-			scrollbar = true,
+			scrollbar = false,
 			draw = {
 				treesitter = { "lsp" },
 				columns = {
