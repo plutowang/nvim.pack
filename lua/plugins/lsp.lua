@@ -474,6 +474,11 @@ local ensure_installed = vim.tbl_values(lsp_to_mason)
 vim.list_extend(ensure_installed, {
   'stylua',
   'prettier',
+  'prettierd',
+  'yamlfix',
+  'taplo',
+  'codespell',
+  'goimports',
   'ast-grep',
 })
 
@@ -541,15 +546,24 @@ function M.lazydev()
   }
 end
 
+local mason_setup_done = false
+local mason_tools_done = false
+
 function M.mason()
-  require('mason').setup {}
-  require('mason-tool-installer').setup {
-    ensure_installed = ensure_installed,
-    integrations = {
-      ['mason-nvim-dap'] = false,
-      ['mason-lspconfig'] = false,
-    },
-  }
+  if not mason_setup_done then
+    require('mason').setup {}
+    mason_setup_done = true
+  end
+  if not mason_tools_done then
+    require('mason-tool-installer').setup {
+      ensure_installed = ensure_installed,
+      integrations = {
+        ['mason-nvim-dap'] = false,
+        ['mason-lspconfig'] = false,
+      },
+    }
+    mason_tools_done = true
+  end
 end
 
 return M

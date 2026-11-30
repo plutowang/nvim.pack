@@ -156,10 +156,11 @@ pack.setup({
   { mod = 'treesitter', fn = 'base',    event = { 'BufReadPre', 'BufNewFile' }, packadd = { 'nvim-treesitter' } },
   { mod = 'lsp',                        event = { 'BufReadPre', 'BufNewFile' } },
   { mod = 'lsp', fn = 'lazydev',        event = 'FileType', pattern = { 'lua' }, packadd = { 'lazydev.nvim' } },
-  { mod = 'lsp', fn = 'mason',          defer = 50, packadd = { 'mason.nvim', 'mason-tool-installer.nvim' } },
+  -- 500 ms: keep Mason off first paint; the DAP path calls mason() explicitly.
+  { mod = 'lsp', fn = 'mason',          defer = 500, packadd = { 'mason.nvim', 'mason-tool-installer.nvim' } },
   { mod = 'lsp', fn = 'rustacean',      event = { 'BufReadPre', 'BufNewFile' }, pattern = { '*.rs' }, packadd = { 'rustaceanvim' } },
   { mod = 'tools', fn = 'crates',       event = { 'BufRead', 'BufNewFile' }, pattern = { 'Cargo.toml' }, packadd = { 'plenary.nvim', 'crates.nvim' } },
-  { mod = 'git',        fn = 'signs',   event = { 'BufReadPost', 'BufNewFile' }, packadd = { 'gitsigns.nvim', 'plenary.nvim' } },
+  { mod = 'git',        fn = 'signs',   event = { 'BufReadPost', 'BufNewFile' }, packadd = { 'gitsigns.nvim' } },
   { mod = 'treesitter', fn = 'context', event = 'UIEnter', packadd = { 'nvim-treesitter-context' } },
   { mod = 'treesitter', fn = 'textobjects', event = 'UIEnter', packadd = { 'nvim-treesitter-textobjects' } },
   -- -------------------------------------------------------------------------
@@ -168,9 +169,9 @@ pack.setup({
   { mod = 'completion', event = { 'InsertEnter', 'CmdlineEnter' }, packadd = { 'blink.lib', 'blink.cmp' } },
 
   -- -------------------------------------------------------------------------
-  -- BufWritePre (formatting on save — conform has its own internal guard)
+  -- BufReadPost / BufNewFile (format-on-save must exist before the first write)
   -- -------------------------------------------------------------------------
-  { mod = 'editing', fn = 'format', event = 'BufWritePre', packadd = { 'conform.nvim' } },
+  { mod = 'editing', fn = 'format', event = { 'BufReadPost', 'BufNewFile' }, packadd = { 'conform.nvim' } },
 
   -- -------------------------------------------------------------------------
   -- Keymap-triggered (first keypress loads the module, then replays the key)
@@ -203,7 +204,16 @@ pack.setup({
       { '<leader>diE',   desc = 'Debug Eval', mode = { 'n', 'v' } },
       { '<leader>dgt',   desc = 'Debug Go Test' },
       { '<leader>dgl',   desc = 'Debug Go Last Test' },
-    }, packadd = { 'nvim-dap', 'nvim-dap-ui', 'nvim-nio', 'nvim-dap-go', 'nvim-dap-virtual-text', 'mason-nvim-dap.nvim' } },
+    }, packadd = {
+      'nvim-dap',
+      'nvim-dap-ui',
+      'nvim-nio',
+      'nvim-dap-go',
+      'nvim-dap-virtual-text',
+      'mason.nvim',
+      'mason-tool-installer.nvim',
+      'mason-nvim-dap.nvim',
+    } },
 
   { mod = 'tools', fn = 'testing', keys = {
       { '<leader>rt',   desc = 'Run Nearest Test' },
@@ -254,6 +264,6 @@ pack.setup({
   { mod = 'deferred', fn = 'images',        event = { 'BufReadPre', 'BufNewFile' }, pattern = { '*.md', '*.markdown' }, packadd = { 'snacks.nvim' } },
   { mod = 'deferred', fn = 'colorizer',     defer = 50, packadd = { 'nvim-colorizer.lua' } },
   { mod = 'deferred', fn = 'guess_indent',  defer = 1,  packadd = { 'guess-indent.nvim' } },
-  { mod = 'deferred', fn = 'todo_comments', defer = 50, packadd = { 'todo-comments.nvim', 'plenary.nvim' } },
+  { mod = 'deferred', fn = 'todo_comments', defer = 50, packadd = { 'todo-comments.nvim' } },
 
 })

@@ -120,7 +120,9 @@ local function setup_debugging()
     },
   })
 
-  -- mason-nvim-dap setup
+  -- mason-nvim-dap setup. Ensure Mason has run even if the deferred entry
+  -- has not fired yet (DAP key pressed early).
+  require('plugins.lsp').mason()
   require('mason-nvim-dap').setup({
     automatic_installation = true,
     ensure_installed = {

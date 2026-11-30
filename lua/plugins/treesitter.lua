@@ -34,7 +34,7 @@ function M.base()
       'gowork', 'gomod', 'gosum', 'gotmpl', 'comment', 'proto',
     }
 
-    local installed = require('nvim-treesitter.config').get_installed()
+    local installed = require('nvim-treesitter.config').get_installed('parsers')
     local missing = {}
 
     for _, lang in ipairs(ensure_installed) do
