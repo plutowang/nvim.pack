@@ -46,6 +46,7 @@ vim.pack.add({
   'https://github.com/MagicDuck/grug-far.nvim',
   'https://github.com/kylechui/nvim-surround',
   'https://github.com/Wansmer/treesj',
+  { src = 'https://github.com/windwp/nvim-ts-autotag', version = 'main' },
 
   -- Navigation
   'https://github.com/folke/flash.nvim',
@@ -154,6 +155,14 @@ pack.setup({
   -- BufReadPre / BufNewFile (core file-level features)
   -- -------------------------------------------------------------------------
   { mod = 'treesitter', fn = 'base',    event = { 'BufReadPre', 'BufNewFile' }, packadd = { 'nvim-treesitter' } },
+  -- FileType fires after BufReadPre/BufNewFile; setup must run first so
+  -- nvim-ts-autotag's own Filetype autocmd catches the current buffer.
+  { mod = 'editing', fn = 'autotag',   event = { 'BufReadPre', 'BufNewFile' },
+    pattern = {
+      '*.html', '*.htm', '*.js', '*.jsx', '*.ts', '*.tsx',
+      '*.astro', '*.xml',
+    },
+    packadd = { 'nvim-ts-autotag' } },
   { mod = 'lsp',                        event = { 'BufReadPre', 'BufNewFile' } },
   { mod = 'lsp', fn = 'lazydev',        event = 'FileType', pattern = { 'lua' }, packadd = { 'lazydev.nvim' } },
   -- 500 ms: keep Mason off first paint; the DAP path calls mason() explicitly.

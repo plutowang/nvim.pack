@@ -202,7 +202,7 @@ function M.apply()
   -- Popup menu: tinted body, hairline border, distinct selected row.
   set(0, 'Pmenu', { bg = t1, fg = text })
   set(0, 'PmenuBorder', { bg = 'NONE', fg = sep })
-  set(0, 'PmenuSel', { bg = 'NONE', fg = title_bg, bold = true })
+  set(0, 'PmenuSel', { bg = s1, fg = text, bold = true })
   set(0, 'PmenuSbar', { bg = t1 })
   set(0, 'PmenuThumb', { bg = thumb })
   set(0, 'PmenuMatch', { fg = accent })

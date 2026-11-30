@@ -68,6 +68,17 @@ function M.treesj()
   vim.keymap.set('n', 'gJ', function() require('treesj').join() end, { desc = 'Join node under cursor' })
 end
 
+function M.autotag()
+  require('nvim-ts-autotag').setup({
+    opts = {
+      enable_close = true,
+      enable_rename = true,
+      enable_close_on_slash = false,
+    },
+    per_filetype = {},
+  })
+end
+
 function M.format()
   -- conform.nvim code formatter
   require('conform').setup {
