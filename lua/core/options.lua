@@ -148,8 +148,24 @@ vim.opt.completeopt = { 'menu', 'menuone', 'noselect' }
 vim.filetype.add {
   pattern = {
     ['.*/.*%.component%.html'] = 'htmlangular',
+    ['%.gitlab%-ci%.ya?ml'] = 'yaml.gitlab',
   },
 }
+
+-- Load matchit on demand for HTML/XML so % can match tags without enabling
+-- the Vimscript plugin for every filetype.
+vim.api.nvim_create_autocmd({ 'BufReadPre', 'BufNewFile' }, {
+  group = vim.api.nvim_create_augroup('nvimpack-matchit', { clear = true }),
+  pattern = { '*.html', '*.htm', '*.xml' },
+  once = true,
+  callback = function()
+    vim.g.loaded_matchit = nil
+    local ok = pcall(vim.cmd, 'packadd matchit')
+    if not ok then
+      vim.notify('matchit failed to load', vim.log.levels.WARN)
+    end
+  end,
+})
 
 -- =============================================================================
 -- Minimal chrome for all floating windows

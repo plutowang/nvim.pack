@@ -105,6 +105,19 @@ vim.pack.add({
 
 local pack = require('core.pack')
 
+local dap_plugins = {
+  'nvim-dap',
+  'nvim-dap-ui',
+  'nvim-nio',
+  'nvim-dap-go',
+  'nvim-dap-virtual-text',
+  'mason.nvim',
+  'mason-tool-installer.nvim',
+  'mason-nvim-dap.nvim',
+}
+
+local dapbuild_dispatching = false
+
 pack.setup({
 
   -- -------------------------------------------------------------------------
@@ -213,16 +226,7 @@ pack.setup({
       { '<leader>diE',   desc = 'Debug Eval', mode = { 'n', 'v' } },
       { '<leader>dgt',   desc = 'Debug Go Test' },
       { '<leader>dgl',   desc = 'Debug Go Last Test' },
-    }, packadd = {
-      'nvim-dap',
-      'nvim-dap-ui',
-      'nvim-nio',
-      'nvim-dap-go',
-      'nvim-dap-virtual-text',
-      'mason.nvim',
-      'mason-tool-installer.nvim',
-      'mason-nvim-dap.nvim',
-    } },
+    }, packadd = dap_plugins },
 
   { mod = 'tools', fn = 'testing', keys = {
       { '<leader>rt',   desc = 'Run Nearest Test' },
@@ -275,4 +279,34 @@ pack.setup({
   { mod = 'deferred', fn = 'guess_indent',  defer = 1,  packadd = { 'guess-indent.nvim' } },
   { mod = 'deferred', fn = 'todo_comments', defer = 50, packadd = { 'todo-comments.nvim' } },
 
+})
+
+-- DAP is key-triggered; expose :DapBuild before the DAP module loads.
+vim.api.nvim_create_user_command('DapBuild', function(opts)
+  if dapbuild_dispatching then return end
+  dapbuild_dispatching = true
+  local ok, err = pcall(function()
+    for _, name in ipairs(dap_plugins) do
+      local packed, pack_err = pcall(vim.cmd, 'packadd ' .. name)
+      if not packed then
+        vim.notify('DapBuild: packadd ' .. name .. ': ' .. tostring(pack_err), vim.log.levels.ERROR, { title = 'DAP' })
+        return
+      end
+    end
+    require('plugins.debugging')
+    vim.api.nvim_cmd({
+      cmd = 'DapBuild',
+      args = vim.split(opts.args or '', '%s+', { trimempty = true }),
+    }, {})
+  end)
+  dapbuild_dispatching = false
+  if not ok then
+    vim.notify('DapBuild: ' .. tostring(err), vim.log.levels.ERROR, { title = 'DAP' })
+  end
+end, {
+  nargs = '*',
+  complete = function()
+    return { 'rust', 'zig', 'test' }
+  end,
+  desc = 'Build Rust/Zig project asynchronously',
 })

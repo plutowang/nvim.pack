@@ -79,6 +79,7 @@ local function apply_theme(theme_config)
       keywords = { 'bold' },
       types = { 'italic' },
     },
+    auto_integrations = false,
     integrations = {
       cmp = true,
       gitsigns = true,
@@ -94,6 +95,10 @@ local function apply_theme(theme_config)
       dap = { enabled = true, enable_ui = true },
       render_markdown = true,
       blink_cmp = true,
+      blink_pairs = true,
+      diffview = true,
+      grug_far = true,
+      nvim_surround = true,
       neotest = true,
     },
     custom_highlights = function(colors)

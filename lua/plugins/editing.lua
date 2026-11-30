@@ -109,9 +109,11 @@ function M.format()
       scss = { 'prettierd', 'prettier', stop_after_first = true },
       htmlangular = { 'prettierd', 'prettier', stop_after_first = true },
       sql = { 'prettierd', 'prettier', stop_after_first = true },
-      yaml = { 'yamlfix' },
+      yaml = { 'prettier' },
       toml = { 'taplo' },
-      ['*'] = { 'codespell' },
+      markdown = { 'codespell', 'trim_whitespace' },
+      text = { 'codespell', 'trim_whitespace' },
+      gitcommit = { 'codespell', 'trim_whitespace' },
       ['_'] = { 'trim_whitespace' },
     },
     formatters = {

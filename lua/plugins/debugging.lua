@@ -3,6 +3,7 @@
 -- Hover helpers (module-local, declared before setup_debugging so the
 -- CursorHold callback inside it can close over these via lexical scoping)
 local _hover_enabled = true
+local _launch_with_build
 
 local function _show_dap_hover()
   local word = vim.fn.expand('<cword>')
@@ -135,6 +136,7 @@ local function setup_debugging()
   -- nvim-dap main configuration
   local dap = require('dap')
   local dapui = require('dapui')
+  local test_executables = {}
 
   -- Breakpoint icons
   local breakpoint_icons = {
@@ -183,25 +185,89 @@ local function setup_debugging()
     return vim.fn.fnamemodify(file_path, ':h')
   end
 
-  local function build_project(project_type, is_test)
+  local function project_root_for(project_type)
+    local project_file = project_type == 'rust' and 'Cargo.toml' or 'build.zig'
+    local root = find_project_root(project_file)
+    if not root then
+      vim.notify('No ' .. project_type .. ' project root found', vim.log.levels.WARN, { title = 'DAP' })
+      return nil
+    end
+    return root
+  end
+
+  local function build_project(project_type, is_test, on_done)
+    local finished = false
+    local function finish(ok)
+      if finished then return end
+      finished = true
+      if on_done then on_done(ok) end
+    end
+
+    local root = project_root_for(project_type)
+    if not root then
+      finish(false)
+      return
+    end
+    local cmd
     if project_type == 'rust' then
-      local cmd = is_test and 'cargo test --no-run' or 'cargo build'
-      vim.notify('󰜎 Building Rust project...', vim.log.levels.INFO, { title = 'DAP' })
-      vim.fn.system(cmd)
-    elseif project_type == 'zig' then
-      local cmd = is_test and 'zig build test' or 'zig build'
-      vim.notify('󰜎 Building Zig project...', vim.log.levels.INFO, { title = 'DAP' })
-      vim.fn.system(cmd)
+      cmd = is_test and { 'cargo', 'test', '--no-run', '--message-format=json' } or { 'cargo', 'build' }
+    else
+      cmd = is_test and { 'zig', 'build', 'test' } or { 'zig', 'build' }
+    end
+    if type(cmd) ~= 'table' or not cmd[1] then
+      vim.notify('Invalid build command for ' .. project_type, vim.log.levels.ERROR, { title = 'DAP' })
+      finish(false)
+      return
+    end
+    if vim.fn.executable(cmd[1]) == 0 then
+      vim.notify(cmd[1] .. ' not found; install it or build manually', vim.log.levels.ERROR, { title = 'DAP' })
+      finish(false)
+      return
+    end
+    vim.notify('Building ' .. project_type .. ' project...', vim.log.levels.INFO, { title = 'DAP' })
+    local started, start_err = pcall(vim.system, cmd, { cwd = root, text = true }, function(result)
+      vim.schedule(function()
+        local ok = result.code == 0 and (result.signal or 0) == 0
+        if ok and is_test and project_type == 'rust' then
+          for line in (result.stdout or ''):gmatch('[^\n]+') do
+            local decoded_ok, message = pcall(vim.json.decode, line)
+            if decoded_ok and type(message) == 'table'
+              and message.reason == 'compiler-artifact' and message.executable then
+              test_executables.rust = message.executable
+            end
+          end
+        end
+        if ok then
+          vim.notify('Build finished: ' .. project_type, vim.log.levels.INFO, { title = 'DAP' })
+        else
+          local err = vim.trim(result.stderr or '')
+          if #err > 500 then err = err:sub(1, 500) .. '…' end
+          if err == '' then
+            err = (result.signal or 0) ~= 0 and ('signal ' .. tostring(result.signal))
+              or ('exit ' .. tostring(result.code))
+          end
+          vim.notify('Build failed: ' .. err, vim.log.levels.ERROR, { title = 'DAP' })
+        end
+        finish(ok)
+      end)
+    end)
+    if not started then
+      vim.notify('Build failed to start: ' .. tostring(start_err), vim.log.levels.ERROR, { title = 'DAP' })
+      finish(false)
     end
   end
 
-  local function get_executable_input(project_file, relative_path, fallback_path, prompt, project_type, is_test)
-    if project_type then
-      build_project(project_type, is_test)
-    end
+  local function get_executable_input(project_file, relative_path, fallback_path, prompt, test_type)
     local project_root = find_project_root(project_file)
-    local target_path = project_root and (project_root .. '/' .. relative_path) or fallback_path
-    return vim.fn.input(prompt, target_path, 'file')
+    local target_path = test_type and test_executables[test_type]
+      or (project_root and (project_root .. '/' .. relative_path) or fallback_path)
+    local path = vim.fn.input(prompt, target_path, 'file')
+    if path == '' then
+      vim.notify('No executable selected', vim.log.levels.WARN, { title = 'DAP' })
+    elseif vim.fn.filereadable(path) == 0 then
+      vim.notify('Executable not found; run :DapBuild first', vim.log.levels.WARN, { title = 'DAP' })
+    end
+    return path
   end
 
   -- Rust configurations
@@ -211,7 +277,7 @@ local function setup_debugging()
       type = 'codelldb',
       request = 'launch',
       program = function()
-        return get_executable_input('Cargo.toml', 'target/debug/', vim.fn.getcwd() .. '/target/debug/', 'Path to executable: ', 'rust', false)
+        return get_executable_input('Cargo.toml', 'target/debug/', vim.fn.getcwd() .. '/target/debug/', 'Path to executable: ')
       end,
       cwd = '${workspaceFolder}',
       args = {},
@@ -222,7 +288,7 @@ local function setup_debugging()
       type = 'codelldb',
       request = 'launch',
       program = function()
-        return get_executable_input('Cargo.toml', 'target/debug/deps/', vim.fn.getcwd() .. '/target/debug/deps/', 'Path to test executable: ', 'rust', true)
+        return get_executable_input('Cargo.toml', 'target/debug/deps/', vim.fn.getcwd() .. '/target/debug/deps/', 'Path to test executable: ', 'rust')
       end,
       cwd = '${workspaceFolder}',
       args = { '--nocapture' },
@@ -237,7 +303,7 @@ local function setup_debugging()
       type = 'codelldb',
       request = 'launch',
       program = function()
-        return get_executable_input('build.zig', 'zig-out/bin/', vim.fn.getcwd() .. '/zig-out/bin/', 'Path to executable: ', 'zig', false)
+        return get_executable_input('build.zig', 'zig-out/bin/', vim.fn.getcwd() .. '/zig-out/bin/', 'Path to executable: ')
       end,
       cwd = '${workspaceFolder}',
       args = {},
@@ -248,12 +314,72 @@ local function setup_debugging()
       type = 'codelldb',
       request = 'launch',
       program = function()
-        return get_executable_input('build.zig', 'zig-out/bin/', vim.fn.getcwd() .. '/zig-out/bin/', 'Path to test executable: ', 'zig', true)
+        return get_executable_input('build.zig', 'zig-out/bin/', vim.fn.getcwd() .. '/zig-out/bin/', 'Path to test executable: ', 'zig')
       end,
       cwd = '${workspaceFolder}',
       stopOnEntry = false,
     },
   }
+
+  local build_specs = {
+    ['󱘗 Launch Rust'] = { project_type = 'rust', is_test = false },
+    ['󰙨 Debug Rust Tests'] = { project_type = 'rust', is_test = true },
+    ['󰠳 Launch Zig'] = { project_type = 'zig', is_test = false },
+    ['󰙨 Debug Zig Tests'] = { project_type = 'zig', is_test = true },
+  }
+
+  _launch_with_build = function()
+    if dap.session() then
+      dap.continue()
+      return
+    end
+    local ft = vim.bo.filetype
+    local configs = dap.configurations[ft]
+    if (ft ~= 'rust' and ft ~= 'zig') or not configs then
+      dap.continue()
+      return
+    end
+    vim.ui.select(configs, {
+      prompt = 'Debug configuration',
+      format_item = function(c) return c.name end,
+    }, function(choice)
+      if not choice then return end
+      local spec = build_specs[choice.name]
+      if not spec then
+        dap.run(choice)
+        return
+      end
+      build_project(spec.project_type, spec.is_test, function(ok)
+        if ok then dap.run(choice) end
+      end)
+    end)
+  end
+
+  vim.api.nvim_create_user_command('DapBuild', function(opts)
+    local project_type = opts.fargs[1]
+    local is_test = opts.fargs[2] == 'test'
+    if not project_type then
+      local name = vim.api.nvim_buf_get_name(0)
+      local dir = name ~= '' and vim.fs.dirname(name) or vim.uv.cwd()
+      if vim.fs.find('Cargo.toml', { path = dir, upward = true })[1] then
+        project_type = 'rust'
+      elseif vim.fs.find('build.zig', { path = dir, upward = true })[1] then
+        project_type = 'zig'
+      end
+    end
+    if project_type ~= 'rust' and project_type ~= 'zig' then
+      vim.notify('DapBuild: use :DapBuild rust|zig [test]', vim.log.levels.WARN, { title = 'DAP' })
+      return
+    end
+    build_project(project_type, is_test)
+  end, {
+    nargs = '*',
+    force = true,
+    complete = function()
+      return { 'rust', 'zig', 'test' }
+    end,
+    desc = 'Build Rust/Zig project asynchronously',
+  })
 
   -- Register CursorHold autocmd for DAP hover
   vim.api.nvim_create_autocmd('CursorHold', {
@@ -269,7 +395,7 @@ end
 setup_debugging()
 
 -- Keymaps
-vim.keymap.set('n', '<F5>', function() require('dap').continue() end, { desc = 'Debug: Start/Continue' })
+vim.keymap.set('n', '<F5>', function() _launch_with_build() end, { desc = 'Debug: Start/Continue' })
 vim.keymap.set('n', '<F1>', function() require('dap').step_into() end, { desc = 'Debug: Step Into' })
 vim.keymap.set('n', '<F2>', function() require('dap').step_over() end, { desc = 'Debug: Step Over' })
 vim.keymap.set('n', '<F3>', function() require('dap').step_out() end, { desc = 'Debug: Step Out' })
@@ -279,7 +405,7 @@ vim.keymap.set('n', '<leader>dC', function() require('dap').run_to_cursor() end,
 vim.keymap.set('n', '<leader>dl', function() require('dap').run_last() end, { desc = '[D]ebug Run [L]ast' })
 vim.keymap.set('n', '<leader>dt', function() require('dap').terminate() end, { desc = '[D]ebug [T]erminate' })
 vim.keymap.set('n', '<leader>dp', function() require('dap').pause() end, { desc = '[D]ebug [P]ause' })
-vim.keymap.set('n', '<leader>dfc', function() require('dap').continue() end, { desc = '<F5> [D]ebug [C]ontinue/Start' })
+vim.keymap.set('n', '<leader>dfc', function() _launch_with_build() end, { desc = '<F5> [D]ebug [C]ontinue/Start' })
 vim.keymap.set('n', '<leader>dfi', function() require('dap').step_into() end, { desc = '<F1> [D]ebug Step [I]nto' })
 vim.keymap.set('n', '<leader>dfO', function() require('dap').step_over() end, { desc = '<F2> [D]ebug Step [O]ver' })
 vim.keymap.set('n', '<leader>dfo', function() require('dap').step_out() end, { desc = '<F3> [D]ebug Step [O]ut' })

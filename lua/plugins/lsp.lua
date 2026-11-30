@@ -475,7 +475,6 @@ vim.list_extend(ensure_installed, {
   'stylua',
   'prettier',
   'prettierd',
-  'yamlfix',
   'taplo',
   'codespell',
   'goimports',

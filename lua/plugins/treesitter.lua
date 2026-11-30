@@ -22,7 +22,7 @@ function M.base()
     end
   end
 
-  -- Auto-install missing parsers (deferred 500ms to not block startup)
+  -- Auto-install missing parsers (deferred 2s to avoid competing with first paint)
   vim.defer_fn(function()
     local ensure_installed = {
       'angular', 'astro', 'bash', 'c', 'diff', 'cpp', 'sql',
@@ -46,7 +46,7 @@ function M.base()
     if #missing > 0 then
       require('nvim-treesitter.install').install(missing, { summary = true })
     end
-  end, 500)
+  end, 2000)
 end
 
 function M.context()
