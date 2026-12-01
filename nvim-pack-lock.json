@@ -36,7 +36,7 @@
       "src": "https://github.com/folke/flash.nvim"
     },
     "gitsigns.nvim": {
-      "rev": "166c03131e6a3528f692dd89f37668d991f17baa",
+      "rev": "8ea60d7e3a4379bc1700231d4e5c8869175a6967",
       "src": "https://github.com/lewis6991/gitsigns.nvim"
     },
     "grug-far.nvim": {
@@ -88,12 +88,16 @@
       "src": "https://github.com/marilari88/neotest-vitest"
     },
     "neotest-zig": {
-      "rev": "de63f3b9a182d374d2e71cf44385326682ec90e7",
-      "src": "https://github.com/lawrence-laz/neotest-zig"
+      "rev": "6a0878b2cd1acb8a3072aec9a159b742c4b00e58",
+      "src": "https://github.com/natpuncher/neotest-zig"
     },
     "nui.nvim": {
       "rev": "10fc361835c856ba4233ef5ea135b919bf3dce97",
       "src": "https://github.com/MunifTanjim/nui.nvim"
+    },
+    "nvim-autopairs": {
+      "rev": "3172f40c16563db871a58f20d205c710ad782311",
+      "src": "https://github.com/windwp/nvim-autopairs"
     },
     "nvim-colorizer.lua": {
       "rev": "72a05f62c52241bc7441c820eb53946f92b2e6a4",
@@ -137,7 +141,7 @@
       "version": "'main'"
     },
     "nvim-treesitter-context": {
-      "rev": "8decd73460d26ef0a0befb745d022dd1fc2c38b8",
+      "rev": "67f432e59ebddc2a65535b81750cb68e73d11e01",
       "src": "https://github.com/nvim-treesitter/nvim-treesitter-context",
       "version": "'master'"
     },
@@ -162,6 +166,10 @@
     "plenary.nvim": {
       "rev": "74b06c6c75e4eeb3108ec01852001636d85a932b",
       "src": "https://github.com/nvim-lua/plenary.nvim"
+    },
+    "rainbow-delimiters.nvim": {
+      "rev": "65734f76783705255d9ede8a6e4692e1572801a5",
+      "src": "https://github.com/HiPhish/rainbow-delimiters.nvim"
     },
     "render-markdown.nvim": {
       "rev": "54380ca2a56c2b4d87e6225bcbd4acc9e2411392",

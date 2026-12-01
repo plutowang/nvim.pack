@@ -4,6 +4,7 @@ local heirline = require("heirline")
 local conditions = require("heirline.conditions")
 local utils = require("heirline.utils")
 local devicons = require("nvim-web-devicons")
+local StatusWidget = require('plugins.statusline').get()
 
 -- ---------------------------------------------------------------------------
 -- Colors
@@ -203,17 +204,29 @@ local Mode = {
 			R = "R",
 			t = "T",
 		},
+		mode_icons = {
+			n = "\u{f0da0}",
+			i = "\u{f09de}",
+			v = "\u{f00fd}",
+			V = "\u{f00fd}",
+			["\22"] = "\u{f00fd}",
+			c = "\u{f0633}",
+			R = "\u{f06d4}",
+			t = "\u{f018d}",
+		},
 	},
 	flexible = 1,
 	{
 		provider = function(self)
-			return " " .. (self.mode_names[self.mode] or self.mode:upper()) .. " "
+			local icon = self.mode_icons[self.mode:sub(1, 1)] or self.mode_icons.n
+			return " " .. icon .. " " .. (self.mode_names[self.mode] or self.mode:upper()) .. " "
 		end,
 	},
 	{
 		provider = function(self)
 			local m = self.mode:sub(1, 1)
-			return " " .. (self.mode_short[self.mode] or m:upper()) .. " "
+			local icon = self.mode_icons[m] or self.mode_icons.n
+			return " " .. icon .. " " .. (self.mode_short[self.mode] or m:upper()) .. " "
 		end,
 	},
 	hl = function(self)
@@ -695,22 +708,10 @@ local Location = {
 }
 
 -- ---------------------------------------------------------------------------
--- ScrollBar (mode-color dynamic fg, throttled to 100ms)
+-- Statusline tail widget (ScrollBar or File DNA barcode).
+-- The active widget is selected in lua/plugins/statusline/init.lua.
+-- ScrollBar implementation: lua/plugins/statusline/widgets/scrollbar.lua
 -- ---------------------------------------------------------------------------
-local ScrollBar = {
-	static = {
-		sbar = { "\u{2581}", "\u{2582}", "\u{2583}", "\u{2584}", "\u{2585}", "\u{2586}", "\u{2587}", "\u{2588}" },
-	},
-	provider = function(self)
-		local curr_line = vim.api.nvim_win_get_cursor(0)[1]
-		local lines = vim.api.nvim_buf_line_count(0)
-		local i = math.floor((curr_line - 1) / lines * #self.sbar) + 1
-		return string.rep(self.sbar[i], 2)
-	end,
-	hl = function(self)
-		return { fg = self:mode_color(), bg = "mantle" }
-	end,
-}
 
 -- ---------------------------------------------------------------------------
 -- Right info island (surface0 accent surround)
@@ -763,7 +764,7 @@ local DefaultStatusline = {
 	Paste,
 	RightInfoIsland,
 	Space,
-	ScrollBar,
+	StatusWidget,
 }
 
 -- Special statusline for help, quickfix, man, etc.

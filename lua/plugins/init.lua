@@ -61,7 +61,9 @@ vim.pack.add({
 
   -- Testing
   'https://github.com/nvim-neotest/neotest',
-  'https://github.com/lawrence-laz/neotest-zig',
+  -- Fork: upstream is unmaintained and incompatible with Zig 0.17+ (issue #41);
+  -- this fork supports Zig 0.16 and 0.17.1.
+  'https://github.com/natpuncher/neotest-zig',
   'https://github.com/fredrikaverpil/neotest-golang',
   'https://github.com/mrcjkb/rustaceanvim',
   'https://github.com/nvim-neotest/neotest-jest',
@@ -115,8 +117,6 @@ local dap_plugins = {
   'mason-tool-installer.nvim',
   'mason-nvim-dap.nvim',
 }
-
-local dapbuild_dispatching = false
 
 pack.setup({
 
@@ -283,26 +283,19 @@ pack.setup({
 
 -- DAP is key-triggered; expose :DapBuild before the DAP module loads.
 vim.api.nvim_create_user_command('DapBuild', function(opts)
-  if dapbuild_dispatching then return end
-  dapbuild_dispatching = true
-  local ok, err = pcall(function()
-    for _, name in ipairs(dap_plugins) do
-      local packed, pack_err = pcall(vim.cmd, 'packadd ' .. name)
-      if not packed then
-        vim.notify('DapBuild: packadd ' .. name .. ': ' .. tostring(pack_err), vim.log.levels.ERROR, { title = 'DAP' })
-        return
-      end
+  for _, name in ipairs(dap_plugins) do
+    local packed, pack_err = pcall(vim.cmd, 'packadd ' .. name)
+    if not packed then
+      vim.notify('DapBuild: packadd ' .. name .. ': ' .. tostring(pack_err), vim.log.levels.ERROR, { title = 'DAP' })
+      return
     end
-    require('plugins.debugging')
-    vim.api.nvim_cmd({
-      cmd = 'DapBuild',
-      args = vim.split(opts.args or '', '%s+', { trimempty = true }),
-    }, {})
-  end)
-  dapbuild_dispatching = false
-  if not ok then
-    vim.notify('DapBuild: ' .. tostring(err), vim.log.levels.ERROR, { title = 'DAP' })
   end
+  local ok, mod = pcall(require, 'plugins.debugging')
+  if not ok then
+    vim.notify('DapBuild: ' .. tostring(mod), vim.log.levels.ERROR, { title = 'DAP' })
+    return
+  end
+  mod.build(vim.split(opts.args or '', '%s+', { trimempty = true }))
 end, {
   nargs = '*',
   complete = function()

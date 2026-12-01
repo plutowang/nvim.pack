@@ -1,13 +1,18 @@
 -- Debugging: nvim-dap + dapui + dap-virtual-text + dap-go + mason-nvim-dap
+--
+-- Rust/Zig launches share one pipeline: build -> executable candidates ->
+-- vim.ui.select -> dSYM (Zig/macOS) -> launch. Other languages (Go, custom
+-- adapters) keep using dap-go / nvim-dap's own configurations untouched.
 
--- Hover helpers (module-local, declared before setup_debugging so the
--- CursorHold callback inside it can close over these via lexical scoping)
+local dap = require('dap')
+local dapui = require('dapui')
+
+local M = {}
 local _hover_enabled = true
-local _launch_with_build
 
 local function _show_dap_hover()
   local word = vim.fn.expand('<cword>')
-  local session = require('dap').session()
+  local session = dap.session()
   if not word or word == '' or not session then
     return
   end
@@ -28,9 +33,416 @@ local function _show_dap_hover()
   end)
 end
 
-local function setup_debugging()
-  -- nvim-dap-ui setup (must happen before dap listeners)
-  require('dapui').setup({
+-- ---------------------------------------------------------------------------
+-- Project specs
+--
+-- To add a project type: add a PROJECT_SPECS entry, a PROJECT_ORDER entry,
+-- and LAUNCH_SPECS rows.
+--   build / test  command arrays, run from the project root
+--   candidates(stdout, root, is_test) -> { { path, label, score? }, ... }
+--   score         higher = more likely to contain the current file's code
+--   needs_dsym    true when the toolchain links executables without embedded
+--                 DWARF (Zig on macOS; LLDB then needs a sibling .dSYM)
+-- ---------------------------------------------------------------------------
+local function notify(msg, level)
+  vim.notify(msg, level or vim.log.levels.INFO, { title = 'DAP' })
+end
+
+local function canonical(path)
+  if not path or path == '' then return nil end
+  return vim.uv.fs_realpath(path) or vim.fs.normalize(vim.fn.fnamemodify(path, ':p'))
+end
+
+local function current_buffer_path()
+  return canonical(vim.api.nvim_buf_get_name(0))
+end
+
+local function buffer_start_dir()
+  local path = current_buffer_path()
+  return path and vim.fs.dirname(path) or vim.uv.cwd()
+end
+
+local function find_root(spec, start)
+  local marker = vim.fs.find(spec.marker, { path = start or buffer_start_dir(), upward = true })[1]
+  return marker and vim.fs.dirname(marker) or nil
+end
+
+local function project_root(spec)
+  return find_root(spec) or find_root(spec, vim.uv.cwd())
+end
+
+local function is_executable(path)
+  return vim.fn.executable(path) == 1
+end
+
+local function directory_candidates(dir)
+  local candidates = {}
+  if vim.fn.isdirectory(dir) == 0 then return candidates end
+  for name, kind in vim.fs.dir(dir, { depth = 1 }) do
+    local path = dir .. '/' .. name
+    if (kind == 'file' or kind == 'link') and is_executable(path) then
+      table.insert(candidates, { path = path, label = name })
+    end
+  end
+  table.sort(candidates, function(a, b) return a.label < b.label end)
+  return candidates
+end
+
+-- Ranking weights: exact file > bin source > lib unit tests > same package.
+local SCORE_EXACT = 100
+local SCORE_BIN = 85
+local SCORE_LIB = 80
+local SCORE_PACKAGE = 50
+
+-- Prefer the artifact that most likely contains the current file:
+--   tests/foo.rs       -> its exact integration-test harness
+--   src/unit_module.rs -> the lib harness (unless src/main.rs or src/bin/)
+--   src/main.rs, src/bin/foo.rs -> that bin's harness
+local function rust_candidate_score(buffer, manifest_path, src_path, kinds)
+  if not buffer then return 0 end
+  local normalized_src = canonical(src_path)
+  if normalized_src == buffer then return SCORE_EXACT end
+  local resolved_manifest = canonical(manifest_path)
+  local manifest_dir = resolved_manifest and vim.fs.dirname(resolved_manifest)
+  if not manifest_dir or buffer:sub(1, #manifest_dir + 1) ~= manifest_dir .. '/' then
+    return 0
+  end
+  local relative = buffer:sub(#manifest_dir + 2)
+  local bin_source = relative == 'src/main.rs' or relative:match('^src/bin/') ~= nil
+  if vim.tbl_contains(kinds, 'lib') and relative:match('^src/') and not bin_source then
+    return SCORE_LIB
+  end
+  if (vim.tbl_contains(kinds, 'bin') or vim.tbl_contains(kinds, 'test')) and bin_source then
+    return SCORE_BIN
+  end
+  return SCORE_PACKAGE
+end
+
+local function rust_candidates(stdout, _root)
+  local buffer = current_buffer_path()
+  local candidates, seen = {}, {}
+  for line in (stdout or ''):gmatch('[^\n]+') do
+    local ok, message = pcall(vim.json.decode, line)
+    if ok and type(message) == 'table'
+      and message.reason == 'compiler-artifact'
+      and type(message.executable) == 'string'
+      and message.target and message.profile then
+      local kinds = message.target.kind or {}
+      if not vim.tbl_contains(kinds, 'custom-build') and not seen[message.executable] then
+        seen[message.executable] = true
+        local kind_label
+        if vim.tbl_contains(kinds, 'test') then
+          kind_label = 'integration test'
+        else
+          kind_label = table.concat(kinds, ', ')
+          if message.profile.test then kind_label = kind_label .. ' test' end
+        end
+        table.insert(candidates, {
+          path = message.executable,
+          label = ('%s (%s)'):format(message.target.name, kind_label),
+          score = rust_candidate_score(
+            buffer, message.manifest_path, message.target.src_path, kinds),
+        })
+      end
+    end
+  end
+  table.sort(candidates, function(a, b)
+    if a.score ~= b.score then return a.score > b.score end
+    return a.label < b.label
+  end)
+  if candidates[1] and candidates[1].score > 0 then
+    candidates[1].label = '▸ ' .. candidates[1].label
+  end
+  return candidates
+end
+
+local function line_contains(lines, needle)
+  for _, line in ipairs(lines) do
+    if line:find(needle, 1, true) then return true end
+  end
+  return false
+end
+
+-- neotest-zig builds test binaries with a custom runner in the same cache;
+-- they expect --neotest-* arguments and are not runnable as plain test harnesses.
+local function is_neotest_binary(path)
+  local ok, lines = pcall(vim.fn.readfile, path, 'b')
+  return ok and line_contains(lines, '--neotest-input-path')
+end
+
+-- The linked test binary has no DWARF on macOS, but its sibling object does.
+-- Use the project-relative current file path in that object to rank binaries.
+local function zig_candidate_score(root, path, buffer)
+  if not buffer or buffer:sub(1, #root + 1) ~= root .. '/' then return 0 end
+  local relative = buffer:sub(#root + 2)
+  local object = vim.fs.dirname(path) .. '/test_zcu.o'
+  local ok, lines = pcall(vim.fn.readfile, object, 'b')
+  return ok and line_contains(lines, relative) and SCORE_EXACT or 0
+end
+
+local function zig_test_candidates(_stdout, root)
+  local buffer = current_buffer_path()
+  local cache = vim.fs.find('.zig-cache', { path = root, upward = true })[1]
+  if not cache then return {} end
+  local o_dir = cache .. '/o'
+  local candidates = {}
+  if vim.fn.isdirectory(o_dir) == 0 then return candidates end
+  for hash, kind in vim.fs.dir(o_dir, { depth = 1 }) do
+    if kind == 'directory' then
+      local path = o_dir .. '/' .. hash .. '/test'
+      local stat = vim.uv.fs_stat(path)
+      if stat and stat.type == 'file' and is_executable(path) and not is_neotest_binary(path) then
+        local label = path:sub(1, #root + 1) == root .. '/' and path:sub(#root + 2) or path
+        table.insert(candidates, {
+          path = path,
+          label = ('%s  (%s, %d KB)'):format(
+            label,
+            os.date('%b %d %H:%M', stat.mtime.sec),
+            math.max(1, math.floor(stat.size / 1024))
+          ),
+          mtime = stat.mtime.sec,
+          score = zig_candidate_score(root, path, buffer),
+        })
+      end
+    end
+  end
+  table.sort(candidates, function(a, b)
+    if a.score ~= b.score then return a.score > b.score end
+    return a.mtime > b.mtime
+  end)
+  if candidates[1] and candidates[1].score > 0 then
+    candidates[1].label = '▸ ' .. candidates[1].label
+  end
+  return candidates
+end
+
+local function zig_candidates(stdout, root, is_test)
+  if is_test then
+    return zig_test_candidates(stdout, root)
+  end
+  return directory_candidates(root .. '/zig-out/bin')
+end
+
+local PROJECT_SPECS = {
+  rust = {
+    marker = 'Cargo.toml',
+    build = { 'cargo', 'build', '--message-format=json' },
+    test = { 'cargo', 'test', '--no-run', '--message-format=json' },
+    candidates = rust_candidates,
+    needs_dsym = false,
+  },
+  zig = {
+    marker = 'build.zig',
+    build = { 'zig', 'build' },
+    test = { 'zig', 'build', 'test' },
+    candidates = zig_candidates,
+    needs_dsym = vim.uv.os_uname().sysname == 'Darwin',
+  },
+}
+
+-- Marker detection precedence when a directory contains several project types.
+local PROJECT_ORDER = { 'rust', 'zig' }
+
+local function project_type_for_buffer()
+  local start = buffer_start_dir()
+  for _, name in ipairs(PROJECT_ORDER) do
+    if find_root(PROJECT_SPECS[name], start) then
+      return name
+    end
+  end
+end
+
+-- ---------------------------------------------------------------------------
+-- Build
+-- ---------------------------------------------------------------------------
+local STDERR_LIMIT = 500
+
+local function build_project(spec, is_test, on_done)
+  -- Keep every completion asynchronous: the nvim-dap launch coroutine must be
+  -- suspended before a failure can resume it with dap.ABORT.
+  local function fail()
+    if on_done then
+      vim.schedule(function() on_done(false) end)
+    end
+  end
+
+  local root = project_root(spec)
+  if not root then
+    notify(('No project found (missing %s)'):format(spec.marker), vim.log.levels.WARN)
+    fail()
+    return
+  end
+
+  local cmd = is_test and spec.test or spec.build
+  if not is_executable(cmd[1]) then
+    notify(cmd[1] .. ' not found; install it or build manually', vim.log.levels.ERROR)
+    fail()
+    return
+  end
+
+  notify(('Building %s%s…'):format(root:match('[^/]+$') or root, is_test and ' tests' or ''))
+  local started, start_err = pcall(vim.system, cmd, { cwd = root, text = true }, function(result)
+    vim.schedule(function()
+      local ok = result.code == 0 and (result.signal or 0) == 0
+      local candidates = {}
+      if ok then
+        candidates = spec.candidates(result.stdout, root, is_test) or {}
+        notify(('Build finished: %d candidate%s'):format(#candidates, #candidates == 1 and '' or 's'))
+      else
+        local err = vim.trim(result.stderr or '')
+        if #err > STDERR_LIMIT then err = err:sub(1, STDERR_LIMIT) .. '…' end
+        if err == '' then
+          err = (result.signal or 0) ~= 0 and ('signal ' .. tostring(result.signal))
+            or ('exit ' .. tostring(result.code))
+        end
+        notify('Build failed: ' .. err, vim.log.levels.ERROR)
+      end
+      if on_done then on_done(ok, { root = root, candidates = candidates }) end
+    end)
+  end)
+  if not started then
+    notify('Build failed to start: ' .. tostring(start_err), vim.log.levels.ERROR)
+    fail()
+  end
+end
+
+-- ---------------------------------------------------------------------------
+-- Executable selection (nvim-dap coroutine: build -> candidates -> dSYM)
+-- ---------------------------------------------------------------------------
+local function mtime_at_least(a, b)
+  return a.sec > b.sec or (a.sec == b.sec and a.nsec >= b.nsec)
+end
+
+local DSYM_TIMEOUT_MS = 15000
+
+-- Zig/macOS: LLDB needs a sibling .dSYM. Calls on_done exactly once, even on
+-- failure, so the launch coroutine is always resumed.
+local function ensure_dsym(spec, path, on_done)
+  if not spec.needs_dsym then
+    on_done()
+    return
+  end
+  local dsym = path .. '.dSYM'
+  local dwarf = dsym .. '/Contents/Resources/DWARF/' .. vim.fs.basename(path)
+  local binary_stat = vim.uv.fs_stat(path)
+  local dwarf_stat = vim.uv.fs_stat(dwarf)
+  if binary_stat and dwarf_stat and mtime_at_least(dwarf_stat.mtime, binary_stat.mtime) then
+    on_done()
+    return
+  end
+  notify('Generating debug symbols for ' .. vim.fs.basename(path) .. '…')
+  local started, start_err = pcall(vim.system,
+    { 'xcrun', 'dsymutil', path, '-o', dsym },
+    { text = true, timeout = DSYM_TIMEOUT_MS },
+    function(result)
+      vim.schedule(function()
+        if result.code ~= 0 then
+          local detail = vim.trim(result.stderr or '')
+          if detail == '' then
+            detail = result.signal and ('signal ' .. tostring(result.signal))
+              or ('exit ' .. tostring(result.code))
+          end
+          notify('dsymutil failed: ' .. detail, vim.log.levels.WARN)
+        end
+        on_done()
+      end)
+    end)
+  if not started then
+    notify('dsymutil failed to start: ' .. tostring(start_err), vim.log.levels.WARN)
+    on_done()
+  end
+end
+
+local function choose_candidate(candidates, prompt, on_choice)
+  if #candidates == 0 then
+    notify('No executable found in the build output', vim.log.levels.WARN)
+    on_choice(nil)
+  elseif #candidates == 1 then
+    on_choice(candidates[1])
+  else
+    vim.ui.select(candidates, {
+      prompt = prompt,
+      format_item = function(candidate) return candidate.label end,
+    }, on_choice)
+  end
+end
+
+-- nvim-dap coroutine value: build -> choose executable -> dSYM -> program path.
+local function make_program(spec, is_test)
+  return function()
+    return coroutine.create(function(dap_run_co)
+      local function abort()
+        coroutine.resume(dap_run_co, dap.ABORT)
+      end
+
+      build_project(spec, is_test, function(ok, context)
+        if not ok then
+          abort()
+          return
+        end
+        choose_candidate(context.candidates, is_test and 'Test executable' or 'Executable', function(choice)
+          if not choice then
+            abort()
+            return
+          end
+          ensure_dsym(spec, choice.path, function()
+            coroutine.resume(dap_run_co, choice.path)
+          end)
+        end)
+      end)
+    end)
+  end
+end
+
+-- ---------------------------------------------------------------------------
+-- Launch configurations
+-- ---------------------------------------------------------------------------
+local LAUNCH_SPECS = {
+  { ft = 'rust', project = 'rust', name = '󱘗 Launch Rust', is_test = false, args = {} },
+  { ft = 'rust', project = 'rust', name = '󰙨 Debug Rust Tests', is_test = true, args = { '--nocapture' } },
+  { ft = 'zig', project = 'zig', name = '󰠳 Launch Zig', is_test = false, args = {} },
+  { ft = 'zig', project = 'zig', name = '󰙨 Debug Zig Tests', is_test = true, args = {} },
+}
+
+-- Append-only: keep rustaceanvim/launch.json/other plugin configurations intact.
+local function register_configs(ft, configs)
+  local existing = dap.configurations[ft] or {}
+  local ours = {}
+  for _, config in ipairs(configs) do
+    ours[config.name] = true
+  end
+  local merged = vim.tbl_filter(function(config) return not ours[config.name] end, existing)
+  vim.list_extend(merged, configs)
+  dap.configurations[ft] = merged
+end
+
+local own_configs = {}
+
+local function setup_configs()
+  own_configs = {}
+  local generated = {}
+  for _, launch in ipairs(LAUNCH_SPECS) do
+    local spec = PROJECT_SPECS[launch.project]
+    local config = {
+      name = launch.name,
+      type = 'codelldb',
+      request = 'launch',
+      program = make_program(spec, launch.is_test),
+      cwd = function() return project_root(spec) or vim.uv.cwd() end,
+      args = launch.args,
+      stopOnEntry = false,
+    }
+    own_configs[config] = true
+    generated[launch.ft] = generated[launch.ft] or {}
+    table.insert(generated[launch.ft], config)
+  end
+  for ft, configs in pairs(generated) do
+    register_configs(ft, configs)
+  end
+end
+
+local function setup_ui()
+  dapui.setup({
     icons = {
       expanded = '󰅀',
       collapsed = '󰅂',
@@ -86,7 +498,6 @@ local function setup_debugging()
     },
   })
 
-  -- nvim-dap-virtual-text setup
   require('nvim-dap-virtual-text').setup({
     enabled = true,
     highlight_changed_variables = true,
@@ -106,8 +517,9 @@ local function setup_debugging()
     virt_lines = false,
     virt_text_win_col = nil,
   })
+end
 
-  -- nvim-dap-go setup
+local function setup_adapters()
   require('dap-go').setup({
     delve = {
       detached = vim.fn.has('win32') == 0,
@@ -121,24 +533,28 @@ local function setup_debugging()
     },
   })
 
-  -- mason-nvim-dap setup. Ensure Mason has run even if the deferred entry
-  -- has not fired yet (DAP key pressed early).
+  -- Ensure Mason has run even if the deferred entry has not fired yet.
   require('plugins.lsp').mason()
   require('mason-nvim-dap').setup({
     automatic_installation = true,
     ensure_installed = {
-      'delve',    -- Go debugger
-      'codelldb', -- Rust & Zig debugger
+      'delve',
+      'codelldb',
     },
     handlers = {},
   })
 
-  -- nvim-dap main configuration
-  local dap = require('dap')
-  local dapui = require('dapui')
-  local test_executables = {}
+  dap.adapters.codelldb = {
+    type = 'server',
+    port = '${port}',
+    executable = {
+      command = 'codelldb',
+      args = { '--port', '${port}' },
+    },
+  }
+end
 
-  -- Breakpoint icons
+local function setup_breakpoints()
   local breakpoint_icons = {
     Breakpoint = '●',
     BreakpointCondition = '◐',
@@ -150,289 +566,122 @@ local function setup_debugging()
     local hl = name == 'Stopped' and 'DiagnosticWarn' or 'DiagnosticError'
     vim.fn.sign_define('Dap' .. name, { text = icon, texthl = hl, numhl = hl })
   end
+end
 
-  -- Auto-open/close DAP UI
+local function setup_listeners()
   dap.listeners.after.event_initialized['dapui_config'] = function()
     require('plugins.snacks').close_explorer()
     dapui.open()
-    vim.notify('󰃤 Debug session started', vim.log.levels.INFO, { title = 'DAP' })
+    notify('󰃤 Debug session started')
   end
 
   dap.listeners.before.event_terminated['dapui_config'] = function()
     dapui.close()
-    vim.notify('󰄬 Debug session terminated', vim.log.levels.INFO, { title = 'DAP' })
+    notify('󰄬 Debug session terminated')
   end
 
   dap.listeners.before.event_exited['dapui_config'] = function()
     dapui.close()
-    vim.notify('󰙨 Debug session exited', vim.log.levels.INFO, { title = 'DAP' })
+    notify('󰙨 Debug session exited')
   end
+end
 
-  -- codelldb adapter (Rust & Zig)
-  dap.adapters.codelldb = {
-    type = 'server',
-    port = '${port}',
-    executable = {
-      command = 'codelldb',
-      args = { '--port', '${port}' },
-    },
-  }
-
-  -- Helper functions
-  local function find_project_root(project_file)
-    local file_path = vim.fn.findfile(project_file, '.;')
-    if file_path == '' then return nil end
-    return vim.fn.fnamemodify(file_path, ':h')
-  end
-
-  local function project_root_for(project_type)
-    local project_file = project_type == 'rust' and 'Cargo.toml' or 'build.zig'
-    local root = find_project_root(project_file)
-    if not root then
-      vim.notify('No ' .. project_type .. ' project root found', vim.log.levels.WARN, { title = 'DAP' })
-      return nil
-    end
-    return root
-  end
-
-  local function build_project(project_type, is_test, on_done)
-    local finished = false
-    local function finish(ok)
-      if finished then return end
-      finished = true
-      if on_done then on_done(ok) end
-    end
-
-    local root = project_root_for(project_type)
-    if not root then
-      finish(false)
-      return
-    end
-    local cmd
-    if project_type == 'rust' then
-      cmd = is_test and { 'cargo', 'test', '--no-run', '--message-format=json' } or { 'cargo', 'build' }
-    else
-      cmd = is_test and { 'zig', 'build', 'test' } or { 'zig', 'build' }
-    end
-    if type(cmd) ~= 'table' or not cmd[1] then
-      vim.notify('Invalid build command for ' .. project_type, vim.log.levels.ERROR, { title = 'DAP' })
-      finish(false)
-      return
-    end
-    if vim.fn.executable(cmd[1]) == 0 then
-      vim.notify(cmd[1] .. ' not found; install it or build manually', vim.log.levels.ERROR, { title = 'DAP' })
-      finish(false)
-      return
-    end
-    vim.notify('Building ' .. project_type .. ' project...', vim.log.levels.INFO, { title = 'DAP' })
-    local started, start_err = pcall(vim.system, cmd, { cwd = root, text = true }, function(result)
-      vim.schedule(function()
-        local ok = result.code == 0 and (result.signal or 0) == 0
-        if ok and is_test and project_type == 'rust' then
-          for line in (result.stdout or ''):gmatch('[^\n]+') do
-            local decoded_ok, message = pcall(vim.json.decode, line)
-            if decoded_ok and type(message) == 'table'
-              and message.reason == 'compiler-artifact' and message.executable then
-              test_executables.rust = message.executable
-            end
-          end
-        end
-        if ok then
-          vim.notify('Build finished: ' .. project_type, vim.log.levels.INFO, { title = 'DAP' })
-        else
-          local err = vim.trim(result.stderr or '')
-          if #err > 500 then err = err:sub(1, 500) .. '…' end
-          if err == '' then
-            err = (result.signal or 0) ~= 0 and ('signal ' .. tostring(result.signal))
-              or ('exit ' .. tostring(result.code))
-          end
-          vim.notify('Build failed: ' .. err, vim.log.levels.ERROR, { title = 'DAP' })
-        end
-        finish(ok)
-      end)
-    end)
-    if not started then
-      vim.notify('Build failed to start: ' .. tostring(start_err), vim.log.levels.ERROR, { title = 'DAP' })
-      finish(false)
-    end
-  end
-
-  local function get_executable_input(project_file, relative_path, fallback_path, prompt, test_type)
-    local project_root = find_project_root(project_file)
-    local target_path = test_type and test_executables[test_type]
-      or (project_root and (project_root .. '/' .. relative_path) or fallback_path)
-    local path = vim.fn.input(prompt, target_path, 'file')
-    if path == '' then
-      vim.notify('No executable selected', vim.log.levels.WARN, { title = 'DAP' })
-    elseif vim.fn.filereadable(path) == 0 then
-      vim.notify('Executable not found; run :DapBuild first', vim.log.levels.WARN, { title = 'DAP' })
-    end
-    return path
-  end
-
-  -- Rust configurations
-  dap.configurations.rust = {
-    {
-      name = '󱘗 Launch Rust',
-      type = 'codelldb',
-      request = 'launch',
-      program = function()
-        return get_executable_input('Cargo.toml', 'target/debug/', vim.fn.getcwd() .. '/target/debug/', 'Path to executable: ')
-      end,
-      cwd = '${workspaceFolder}',
-      args = {},
-      stopOnEntry = false,
-    },
-    {
-      name = '󰙨 Debug Rust Tests',
-      type = 'codelldb',
-      request = 'launch',
-      program = function()
-        return get_executable_input('Cargo.toml', 'target/debug/deps/', vim.fn.getcwd() .. '/target/debug/deps/', 'Path to test executable: ', 'rust')
-      end,
-      cwd = '${workspaceFolder}',
-      args = { '--nocapture' },
-      stopOnEntry = false,
-    },
-  }
-
-  -- Zig configurations
-  dap.configurations.zig = {
-    {
-      name = '󰠳 Launch Zig',
-      type = 'codelldb',
-      request = 'launch',
-      program = function()
-        return get_executable_input('build.zig', 'zig-out/bin/', vim.fn.getcwd() .. '/zig-out/bin/', 'Path to executable: ')
-      end,
-      cwd = '${workspaceFolder}',
-      args = {},
-      stopOnEntry = false,
-    },
-    {
-      name = '󰙨 Debug Zig Tests',
-      type = 'codelldb',
-      request = 'launch',
-      program = function()
-        return get_executable_input('build.zig', 'zig-out/bin/', vim.fn.getcwd() .. '/zig-out/bin/', 'Path to test executable: ', 'zig')
-      end,
-      cwd = '${workspaceFolder}',
-      stopOnEntry = false,
-    },
-  }
-
-  local build_specs = {
-    ['󱘗 Launch Rust'] = { project_type = 'rust', is_test = false },
-    ['󰙨 Debug Rust Tests'] = { project_type = 'rust', is_test = true },
-    ['󰠳 Launch Zig'] = { project_type = 'zig', is_test = false },
-    ['󰙨 Debug Zig Tests'] = { project_type = 'zig', is_test = true },
-  }
-
-  _launch_with_build = function()
-    if dap.session() then
-      dap.continue()
-      return
-    end
-    local ft = vim.bo.filetype
-    local configs = dap.configurations[ft]
-    if (ft ~= 'rust' and ft ~= 'zig') or not configs then
-      dap.continue()
-      return
-    end
-    vim.ui.select(configs, {
-      prompt = 'Debug configuration',
-      format_item = function(c) return c.name end,
-    }, function(choice)
-      if not choice then return end
-      local spec = build_specs[choice.name]
-      if not spec then
-        dap.run(choice)
-        return
-      end
-      build_project(spec.project_type, spec.is_test, function(ok)
-        if ok then dap.run(choice) end
-      end)
-    end)
-  end
-
-  vim.api.nvim_create_user_command('DapBuild', function(opts)
-    local project_type = opts.fargs[1]
-    local is_test = opts.fargs[2] == 'test'
-    if not project_type then
-      local name = vim.api.nvim_buf_get_name(0)
-      local dir = name ~= '' and vim.fs.dirname(name) or vim.uv.cwd()
-      if vim.fs.find('Cargo.toml', { path = dir, upward = true })[1] then
-        project_type = 'rust'
-      elseif vim.fs.find('build.zig', { path = dir, upward = true })[1] then
-        project_type = 'zig'
-      end
-    end
-    if project_type ~= 'rust' and project_type ~= 'zig' then
-      vim.notify('DapBuild: use :DapBuild rust|zig [test]', vim.log.levels.WARN, { title = 'DAP' })
-      return
-    end
-    build_project(project_type, is_test)
-  end, {
-    nargs = '*',
-    force = true,
-    complete = function()
-      return { 'rust', 'zig', 'test' }
-    end,
-    desc = 'Build Rust/Zig project asynchronously',
-  })
-
-  -- Register CursorHold autocmd for DAP hover
+local function setup_hover()
   vim.api.nvim_create_autocmd('CursorHold', {
     group = vim.api.nvim_create_augroup('DapHover', { clear = true }),
     callback = function()
-      if _hover_enabled and require('dap').session() then
+      if _hover_enabled and dap.session() then
         _show_dap_hover()
       end
     end,
   })
 end
 
-setup_debugging()
+function M.setup()
+  setup_ui()
+  setup_adapters()
+  setup_breakpoints()
+  setup_listeners()
+  setup_configs()
+  setup_hover()
+end
+
+function M.build(args)
+  args = args or {}
+  local project = args[1] or project_type_for_buffer()
+  local is_test = args[2] == 'test'
+  local spec = PROJECT_SPECS[project]
+  if not spec then
+    notify('DapBuild: use :DapBuild rust|zig [test]', vim.log.levels.WARN)
+    return
+  end
+  build_project(spec, is_test)
+end
+
+function M.launch()
+  if dap.session() then
+    dap.continue()
+    return
+  end
+  local ft = vim.bo.filetype
+  -- F5 shows only the pipeline configs; third-party configs stay in
+  -- dap.configurations for :DapContinue / rustaceanvim debuggables.
+  local configs = vim.tbl_filter(function(config)
+    return own_configs[config] == true
+  end, dap.configurations[ft] or {})
+  if not PROJECT_SPECS[ft] or #configs == 0 then
+    dap.continue()
+    return
+  end
+  vim.ui.select(configs, {
+    prompt = 'Debug configuration',
+    format_item = function(config) return config.name end,
+  }, function(choice)
+    if choice then dap.run(choice) end
+  end)
+end
+
+M.setup()
 
 -- Keymaps
-vim.keymap.set('n', '<F5>', function() _launch_with_build() end, { desc = 'Debug: Start/Continue' })
-vim.keymap.set('n', '<F1>', function() require('dap').step_into() end, { desc = 'Debug: Step Into' })
-vim.keymap.set('n', '<F2>', function() require('dap').step_over() end, { desc = 'Debug: Step Over' })
-vim.keymap.set('n', '<F3>', function() require('dap').step_out() end, { desc = 'Debug: Step Out' })
-vim.keymap.set('n', '<F7>', function() require('dapui').toggle() end, { desc = 'Debug: See last session result' })
-vim.keymap.set('n', '<leader>dx', function() require('dap').clear_breakpoints() end, { desc = '[D]ebug Clear All Breakpoints' })
-vim.keymap.set('n', '<leader>dC', function() require('dap').run_to_cursor() end, { desc = '[D]ebug Run to [C]ursor' })
-vim.keymap.set('n', '<leader>dl', function() require('dap').run_last() end, { desc = '[D]ebug Run [L]ast' })
-vim.keymap.set('n', '<leader>dt', function() require('dap').terminate() end, { desc = '[D]ebug [T]erminate' })
-vim.keymap.set('n', '<leader>dp', function() require('dap').pause() end, { desc = '[D]ebug [P]ause' })
-vim.keymap.set('n', '<leader>dfc', function() _launch_with_build() end, { desc = '<F5> [D]ebug [C]ontinue/Start' })
-vim.keymap.set('n', '<leader>dfi', function() require('dap').step_into() end, { desc = '<F1> [D]ebug Step [I]nto' })
-vim.keymap.set('n', '<leader>dfO', function() require('dap').step_over() end, { desc = '<F2> [D]ebug Step [O]ver' })
-vim.keymap.set('n', '<leader>dfo', function() require('dap').step_out() end, { desc = '<F3> [D]ebug Step [O]ut' })
-vim.keymap.set('n', '<leader>dir', function() require('dap').repl.toggle() end, { desc = '[D]ebug [I]nspection Toggle [R]EPL' })
-vim.keymap.set('n', '<leader>dis', function() require('dap').session() end, { desc = '[D]ebug [I]nspection [S]ession Info' })
+vim.keymap.set('n', '<F5>', M.launch, { desc = 'Debug: Start/Continue' })
+vim.keymap.set('n', '<F1>', function() dap.step_into() end, { desc = 'Debug: Step Into' })
+vim.keymap.set('n', '<F2>', function() dap.step_over() end, { desc = 'Debug: Step Over' })
+vim.keymap.set('n', '<F3>', function() dap.step_out() end, { desc = 'Debug: Step Out' })
+vim.keymap.set('n', '<F7>', function() dapui.toggle() end, { desc = 'Debug: See last session result' })
+vim.keymap.set('n', '<leader>dx', function() dap.clear_breakpoints() end, { desc = '[D]ebug Clear All Breakpoints' })
+vim.keymap.set('n', '<leader>dC', function() dap.run_to_cursor() end, { desc = '[D]ebug Run to [C]ursor' })
+vim.keymap.set('n', '<leader>dl', function() dap.run_last() end, { desc = '[D]ebug Run [L]ast' })
+vim.keymap.set('n', '<leader>dt', function() dap.terminate() end, { desc = '[D]ebug [T]erminate' })
+vim.keymap.set('n', '<leader>dp', function() dap.pause() end, { desc = '[D]ebug [P]ause' })
+vim.keymap.set('n', '<leader>dfc', M.launch, { desc = '<F5> [D]ebug [C]ontinue/Start' })
+vim.keymap.set('n', '<leader>dfi', function() dap.step_into() end, { desc = '<F1> [D]ebug Step [I]nto' })
+vim.keymap.set('n', '<leader>dfO', function() dap.step_over() end, { desc = '<F2> [D]ebug Step [O]ver' })
+vim.keymap.set('n', '<leader>dfo', function() dap.step_out() end, { desc = '<F3> [D]ebug Step [O]ut' })
+vim.keymap.set('n', '<leader>dir', function() dap.repl.toggle() end, { desc = '[D]ebug [I]nspection Toggle [R]EPL' })
+vim.keymap.set('n', '<leader>dis', function() dap.session() end, { desc = '[D]ebug [I]nspection [S]ession Info' })
 vim.keymap.set('n', '<leader>dgt', function() require('dap-go').debug_test() end, { desc = '[D]ebug [G]o [T]est' })
 vim.keymap.set('n', '<leader>dgl', function() require('dap-go').debug_last_test() end, { desc = '[D]ebug [G]o [L]ast Test' })
 
 vim.keymap.set('n', '<leader>dv', function()
   _hover_enabled = not _hover_enabled
   local status = _hover_enabled and '󰄬 Enabled' or '󰄭 Disabled'
-  vim.notify('󰍉 Debug Hover: ' .. status, vim.log.levels.INFO, { title = 'DAP' })
+  notify('󰍉 Debug Hover: ' .. status)
 end, { desc = 'Debug: Toggle variable hover', silent = true })
 
 vim.keymap.set('n', '<leader>dr', function()
   local word = vim.fn.expand('<cword>')
   if word and word ~= '' then
-    require('dap').repl.execute('p ' .. word)
+    dap.repl.execute('p ' .. word)
   end
 end, { desc = 'Debug: Evaluate in REPL', silent = true })
 
 vim.keymap.set('n', '<leader>db', function()
-  require('dap').toggle_breakpoint()
+  dap.toggle_breakpoint()
 end, { desc = 'Toggle [D]ebug [B]reakpoint' })
 
 vim.keymap.set('n', '<leader>dB', function()
-  require('dap').set_breakpoint(vim.fn.input('Breakpoint condition: '))
+  dap.set_breakpoint(vim.fn.input('Breakpoint condition: '))
 end, { desc = '[D]ebug [B]reakpoint Conditional' })
 
 vim.keymap.set('n', '<leader>dfu', function()
@@ -449,7 +698,7 @@ vim.keymap.set('n', '<leader>dfu', function()
   if not dap_ui_open then
     require('plugins.snacks').close_explorer()
   end
-  require('dapui').toggle()
+  dapui.toggle()
 end, { desc = '<F7> [D]ebug [U]I Toggle' })
 
 vim.keymap.set('n', '<leader>diw', function()
@@ -462,5 +711,7 @@ vim.keymap.set('n', '<leader>diW', function()
 end, { desc = '[D]ebug [I]nspection [W]idget Scopes' })
 
 vim.keymap.set({ 'n', 'v' }, '<leader>diE', function()
-  require('dapui').eval()
+  dapui.eval()
 end, { desc = '[D]ebug [I]nspection [E]val Expression' })
+
+return M

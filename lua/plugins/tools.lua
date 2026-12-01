@@ -1,14 +1,15 @@
 local M = {}
 
+local function rename_with_lsp(from, to)
+  vim.cmd.packadd('snacks.nvim')
+  require('snacks').rename.rename_file({ from = from, to = to })
+end
+
 function M.testing()
   -- neotest + adapters
   require('neotest').setup({
     adapters = {
-      require('neotest-zig')({
-        dap = {
-          adapter = 'lldb',
-        },
-      }),
+      require('neotest-zig')(),
       require('neotest-golang')({
         extra_args = { '-count=1' },
         warn_test_name_dupes = false,
@@ -227,11 +228,9 @@ function M.productivity()
     vim.ui.input({ prompt = 'Rename to: ', default = old_rel }, function(new_name)
       if not new_name or new_name == '' or new_name == old_rel then return end
       local new_path = vim.fn.expand('%:p:h') .. '/' .. new_name
-      if vim.fn.rename(old, new_path) == 0 then
-        vim.cmd('edit ' .. vim.fn.fnameescape(new_path))
-        vim.notify('Renamed to ' .. new_name, vim.log.levels.INFO)
-      else
-        vim.notify('Rename failed: ' .. new_path, vim.log.levels.ERROR)
+      local ok, err = pcall(rename_with_lsp, old, new_path)
+      if not ok then
+        vim.notify('Rename failed: ' .. tostring(err), vim.log.levels.ERROR)
       end
     end)
   end, { desc = '[F]ile [R]ename' })
@@ -269,11 +268,9 @@ function M.productivity()
       -- Create parent directories if needed
       local dir = vim.fn.fnamemodify(new_path, ':h')
       vim.fn.mkdir(dir, 'p')
-      if vim.fn.rename(old, new_path) == 0 then
-        vim.cmd('edit ' .. vim.fn.fnameescape(new_path))
-        vim.notify('Moved to ' .. new_path, vim.log.levels.INFO)
-      else
-        vim.notify('Move failed: ' .. new_path, vim.log.levels.ERROR)
+      local ok, err = pcall(rename_with_lsp, old, new_path)
+      if not ok then
+        vim.notify('Move failed: ' .. tostring(err), vim.log.levels.ERROR)
       end
     end)
   end, { desc = '[F]ile move and rename' })

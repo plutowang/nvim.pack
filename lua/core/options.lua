@@ -75,7 +75,6 @@ vim.o.list = true
 vim.opt.listchars = { tab = '» ', trail = '·', nbsp = '␣' }
 vim.o.wrap = true
 vim.o.sidescrolloff = 8
-vim.o.gdefault = true  -- global replace by default
 
 -- =============================================================================
 -- Performance
