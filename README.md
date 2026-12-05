@@ -213,17 +213,17 @@ This is the complete list of packages that this configuration asks Mason to inst
 | `delve` | `delve` | Go debugging |
 | `codelldb` | `codelldb` | Rust / Zig debugging |
 | `js-debug-adapter` | `js-debug-adapter` | Jest / Vitest / Mocha / TSX debugging |
-| `dart-debug-adapter` | `dart-debug-adapter` | Dart / Flutter test debugging |
 
 ### Not Installed via Mason
 
 - `rust_analyzer`: managed by `rustaceanvim`, not Mason.
 - `dartls`: ships inside the Dart SDK, not a Mason package.
+- Flutter test debugging uses the SDK's `flutter debug_adapter --test`, not Mason's `dart-debug-adapter` (Dart-Code v3.148+ removed the legacy Flutter/Dart JS entrypoints).
 
 To install everything manually:
 
 ```vim
-:MasonInstall angular-language-server buf graphql-language-service-cli astro-language-server gopls html-lsp tailwindcss-language-server typescript-language-server zls lua-language-server gitlab-ci-ls stylua prettier prettierd taplo codespell goimports ast-grep delve codelldb js-debug-adapter dart-debug-adapter
+:MasonInstall angular-language-server buf graphql-language-service-cli astro-language-server gopls html-lsp tailwindcss-language-server typescript-language-server zls lua-language-server gitlab-ci-ls stylua prettier prettierd taplo codespell goimports ast-grep delve codelldb js-debug-adapter
 ```
 
 ## Optional — Markdown (images & Mermaid diagrams)

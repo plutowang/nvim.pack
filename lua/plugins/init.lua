@@ -58,7 +58,6 @@ vim.pack.add({
   'https://github.com/rcarriga/nvim-dap-ui',
   'https://github.com/leoluz/nvim-dap-go',
   'https://github.com/theHamsta/nvim-dap-virtual-text',
-  'https://github.com/mxsdev/nvim-dap-vscode-js',
 
   -- Testing
   'https://github.com/nvim-neotest/neotest',
@@ -120,7 +119,6 @@ local dap_plugins = {
   'mason.nvim',
   'mason-tool-installer.nvim',
   'mason-nvim-dap.nvim',
-  'nvim-dap-vscode-js',
 }
 
 local test_plugins = {

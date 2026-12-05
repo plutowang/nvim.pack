@@ -1,5 +1,8 @@
 -- JS/TS debug configurations: pwa-node + js-debug-adapter.
 -- Do NOT use --inspect-brk (conflicts with the js-debug bootloader).
+-- Tests use stopOnEntry = false so the runner CLI does not open; breakpoints
+-- in the test file are used instead. Runner entrypoints are realpathed because
+-- pnpm symlinks otherwise prevent URL breakpoints from binding.
 
 local M = {}
 
@@ -8,15 +11,23 @@ local function js_root()
 end
 
 local function vitest_config()
-  return vim.fs.find({ 'vitest.config.ts', 'vitest.config.js', 'vitest.config.mts', 'vitest.config.mjs' }, { upward = true })[1]
+  return vim.fs.find({ 'vitest.config.ts', 'vitest.config.js', 'vitest.config.mts', 'vitest.config.mjs' }, { path = vim.fn.expand('%:p:h'), upward = true })[1]
 end
 
 local function jest_config()
-  return vim.fs.find({ 'jest.config.ts', 'jest.config.js', 'jest.config.mjs', 'jest.config.cjs' }, { upward = true })[1]
+  return vim.fs.find({ 'jest.config.ts', 'jest.config.js', 'jest.config.mjs', 'jest.config.cjs' }, { path = vim.fn.expand('%:p:h'), upward = true })[1]
+end
+
+-- pnpm symlinks runner entrypoints into .pnpm/. js-debug resolves the entry
+-- breakpoint by URL, so the symlink path would not bind. Resolve it to the
+-- realpath before launching.
+local function runner(relative)
+  local path = js_root() .. '/' .. relative
+  return vim.uv.fs_realpath(path) or path
 end
 
 function M.vitest()
-  local args = { './node_modules/vitest/vitest.mjs', 'run', '--no-file-parallelism', '--test-timeout=0' }
+  local args = { 'run', '--no-file-parallelism', '--test-timeout=0' }
   local config = vitest_config()
   if config then
     vim.list_extend(args, { '--config', config })
@@ -26,8 +37,9 @@ function M.vitest()
     type = 'pwa-node',
     request = 'launch',
     name = '󰙨 Debug Vitest',
-    runtimeExecutable = 'node',
-    runtimeArgs = args,
+    program = function() return runner('node_modules/vitest/vitest.mjs') end,
+    args = args,
+    stopOnEntry = false,
     cwd = js_root,
     console = 'integratedTerminal',
     skipFiles = { '<node_internals>/**', '**/node_modules/**' },
@@ -36,7 +48,7 @@ function M.vitest()
 end
 
 function M.jest()
-  local args = { './node_modules/jest/bin/jest.js', '--runInBand' }
+  local args = { '--runInBand' }
   local config = jest_config()
   if config then
     vim.list_extend(args, { '--config', config })
@@ -46,8 +58,9 @@ function M.jest()
     type = 'pwa-node',
     request = 'launch',
     name = '󰙨 Debug Jest',
-    runtimeExecutable = 'node',
-    runtimeArgs = args,
+    program = function() return runner('node_modules/jest/bin/jest.js') end,
+    args = args,
+    stopOnEntry = false,
     cwd = js_root,
     console = 'integratedTerminal',
     internalConsoleOptions = 'neverOpen',
@@ -59,16 +72,33 @@ function M.mocha()
     type = 'pwa-node',
     request = 'launch',
     name = '󰙨 Debug Mocha',
-    runtimeExecutable = 'node',
-    runtimeArgs = { './node_modules/mocha/bin/mocha.js', '${file}' },
+    program = function() return runner('node_modules/mocha/bin/mocha.js') end,
+    args = { '${file}' },
+    stopOnEntry = false,
     cwd = js_root,
     console = 'integratedTerminal',
     internalConsoleOptions = 'neverOpen',
   }
 end
 
+function M.app()
+  return {
+    type = 'pwa-node',
+    request = 'launch',
+    name = '󱘗 Launch TS',
+    program = function() return vim.fn.expand('%:p') end,
+    runtimeExecutable = 'node',
+    runtimeArgs = { '--require', 'ts-node/register' },
+    env = { TS_NODE_TRANSPILE_ONLY = 'true' },
+    cwd = js_root,
+    console = 'integratedTerminal',
+    skipFiles = { '<node_internals>/**', '**/node_modules/**' },
+    smartStep = true,
+  }
+end
+
 function M.setup()
-  local configs = { M.vitest(), M.jest(), M.mocha() }
+  local configs = { M.app(), M.vitest(), M.jest(), M.mocha() }
   for _, ft in ipairs({ 'javascript', 'javascriptreact', 'typescript', 'typescriptreact' }) do
     local existing = require('dap').configurations[ft] or {}
     vim.list_extend(existing, configs)

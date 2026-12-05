@@ -1,3 +1,7 @@
+-- Rust/Zig launch specs, registration, and direct-filetype dispatch data.
+-- Keep launch configuration and the direct_filetypes map here; M.launch()
+-- should only dispatch, not accumulate per-language branches.
+
 local pipeline = require('plugins.dap.pipeline')
 local dap = require('dap')
 
@@ -9,6 +13,22 @@ local LAUNCH_SPECS = {
 }
 
 local M = {}
+
+-- Filetypes that bypass the Rust/Zig project pipeline and use their own
+-- adapter configurations directly. Keep this list in one place so M.launch()
+-- stays a dispatch function rather than accumulating per-language branches.
+M.direct_filetypes = {
+  go = true,
+  gomod = true,
+  gowork = true,
+  gotmpl = true,
+  javascript = true,
+  javascriptreact = true,
+  typescript = true,
+  typescriptreact = true,
+  dart = true,
+}
+
 local own_configs = {}
 
 local function register_configs(ft, configs)

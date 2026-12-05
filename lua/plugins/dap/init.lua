@@ -7,7 +7,7 @@
 -- pipeline/build.lua: async build runner and error handling.
 -- pipeline/select.lua: candidate selection and dSYM generation.
 -- pipeline/candidates/*.lua: per-language candidate discovery and scoring.
--- configs.lua: Rust/Zig launch specs and registration.
+-- configs.lua: Rust/Zig launch specs, registration, and direct_filetypes.
 -- js.lua: pwa-node configs for Jest/Vitest/Mocha.
 -- dart.lua: dart configs for Flutter tests.
 -- init.lua: UI, listeners, keymaps, and public entry points.
@@ -19,11 +19,17 @@
 --   4. Keep Rust/Zig behavior stable; readability refactors must not change it.
 --   5. New compiled languages require one PROJECT_SPECS entry and one
 --      candidates/<lang>.lua file; the orchestrator must not change.
+--   6. New direct-adapter languages belong in configs.direct_filetypes plus
+--      their own module (js.lua/dart.lua), not in M.launch().
 
 local dap = require('dap')
 local dapui = require('dapui')
 
 local M = {}
+
+local function notify(msg, level)
+  vim.notify(msg, level or vim.log.levels.INFO, { title = 'DAP' })
+end
 
 local function setup_ui()
   dapui.setup({
@@ -169,7 +175,7 @@ function M.build(args)
   args = args or {}
   local project = args[1] or require("plugins.dap.pipeline").project_type_for_buffer()
   local is_test = args[2] == 'test'
-  local spec = PROJECT_SPECS[project]
+  local spec = require('plugins.dap.pipeline').PROJECT_SPECS[project]
   if not spec then
     notify('DapBuild: use :DapBuild rust|zig [test]', vim.log.levels.WARN)
     return
@@ -177,18 +183,8 @@ function M.build(args)
   require("plugins.dap.pipeline").build_project(spec, is_test)
 end
 
-function M.launch()
-  if dap.session() then
-    dap.continue()
-    return
-  end
-  local pipeline = require('plugins.dap.pipeline')
-  local ft = pipeline.project_type_for_buffer()
-  local own = require('plugins.dap.configs').own_configs()
-  local configs = vim.tbl_filter(function(config)
-    return own[config] == true
-  end, dap.configurations[ft] or {})
-  if not pipeline.PROJECT_SPECS[ft] or #configs == 0 then
+local function launch_with_configs(configs)
+  if #configs == 0 then
     dap.continue()
     return
   end
@@ -198,6 +194,33 @@ function M.launch()
   }, function(choice)
     if choice then dap.run(choice) end
   end)
+end
+
+function M.launch()
+  if dap.session() then
+    dap.continue()
+    return
+  end
+
+  -- Filetype-specific configs (JS/TS/Dart/Go) take precedence over project
+  -- detection. Otherwise a nested project could pick the wrong toolchain.
+  local ft = vim.bo.filetype
+  if require('plugins.dap.configs').direct_filetypes[ft] then
+    launch_with_configs(dap.configurations[ft] or {})
+    return
+  end
+
+  local pipeline = require('plugins.dap.pipeline')
+  local project = pipeline.project_type_for_buffer()
+  if not project then
+    dap.continue()
+    return
+  end
+  local own = require('plugins.dap.configs').own_configs()
+  local configs = vim.tbl_filter(function(config)
+    return own[config] == true
+  end, dap.configurations[project] or {})
+  launch_with_configs(configs)
 end
 
 M.setup()

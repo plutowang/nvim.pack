@@ -7,7 +7,7 @@
 -- pipeline/build.lua: async build runner and error handling.
 -- pipeline/select.lua: candidate selection and dSYM generation.
 -- pipeline/candidates/*.lua: per-language candidate discovery and scoring.
--- configs.lua: Rust/Zig launch specs and registration.
+-- configs.lua: Rust/Zig launch specs, registration, and direct_filetypes.
 -- js.lua: pwa-node configs for Jest/Vitest/Mocha.
 -- dart.lua: dart configs for Flutter tests.
 -- init.lua: UI, listeners, keymaps, and public entry points.
@@ -19,6 +19,8 @@
 --   4. Keep Rust/Zig behavior stable; readability refactors must not change it.
 --   5. New compiled languages require one PROJECT_SPECS entry and one
 --      candidates/<lang>.lua file; the orchestrator must not change.
+--   6. New direct-adapter languages belong in configs.direct_filetypes plus
+--      their own module (js.lua/dart.lua), not in M.launch().
 
 local dap = require('dap')
 local util = require('plugins.dap.pipeline.util')
