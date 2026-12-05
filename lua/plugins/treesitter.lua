@@ -6,6 +6,9 @@ function M.base()
 
   -- Register htmlangular filetype → angular parser
   vim.treesitter.language.register('angular', 'htmlangular')
+  -- Neovim filetypes → parser names for JSX/TSX (neotest adapters use these)
+  vim.treesitter.language.register('tsx', 'typescriptreact')
+  vim.treesitter.language.register('javascript', 'javascriptreact')
 
   -- Highlight every filetype with an installed parser
   vim.api.nvim_create_autocmd('FileType', {

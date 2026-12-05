@@ -68,6 +68,9 @@ vim.pack.add({
   'https://github.com/mrcjkb/rustaceanvim',
   'https://github.com/nvim-neotest/neotest-jest',
   'https://github.com/marilari88/neotest-vitest',
+  'https://github.com/adrigzr/neotest-mocha',
+  -- No license file upstream: install from the URL, never vendor.
+  'https://github.com/sidlatau/neotest-dart',
 
   -- Diagnostics
   'https://github.com/folke/trouble.nvim',
@@ -117,6 +120,20 @@ local dap_plugins = {
   'mason-tool-installer.nvim',
   'mason-nvim-dap.nvim',
 }
+
+local test_plugins = {
+  'neotest',
+  'nvim-nio',
+  'plenary.nvim',
+  'neotest-zig',
+  'neotest-golang',
+  'rustaceanvim',
+  'neotest-jest',
+  'neotest-vitest',
+  'neotest-mocha',
+  'neotest-dart',
+}
+local debug_test_plugins = vim.list_extend(vim.deepcopy(test_plugins), dap_plugins)
 
 pack.setup({
 
@@ -239,7 +256,12 @@ pack.setup({
       { '<leader>rO',   desc = 'Run Toggle Output Panel' },
       { '<leader>rC',   desc = 'Run Clear Output Panel' },
       { '<leader>rw',   desc = 'Run Watch Toggle' },
-    }, packadd = { 'neotest', 'nvim-nio', 'plenary.nvim', 'neotest-zig', 'neotest-golang', 'rustaceanvim', 'neotest-jest', 'neotest-vitest' } },
+    }, packadd = test_plugins },
+
+  { mod = 'tools', fn = 'debug_test', keys = {
+      { '<leader>rd',   desc = 'Debug Nearest Test' },
+      { '<leader>rD',   desc = 'Debug File Tests' },
+    }, packadd = debug_test_plugins },
 
   { mod = 'tools', fn = 'database', keys = {
       { '<leader>Dt',   desc = 'DB Toggle UI' },
