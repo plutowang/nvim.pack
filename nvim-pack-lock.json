@@ -76,7 +76,7 @@
       "src": "https://github.com/nvim-neotest/neotest"
     },
     "neotest-dart": {
-      "rev": "13757dc6a8e15f370a4a8cf49459dec87bf96200",
+      "rev": "5d7317b241b6e5e13a552ca9bdf06c461238528b",
       "src": "https://github.com/sidlatau/neotest-dart"
     },
     "neotest-golang": {
@@ -122,6 +122,10 @@
     "nvim-dap-virtual-text": {
       "rev": "fbdb48c2ed45f4a8293d0d483f7730d24467ccb6",
       "src": "https://github.com/theHamsta/nvim-dap-virtual-text"
+    },
+    "nvim-dap-vscode-js": {
+      "rev": "03bd29672d7fab5e515fc8469b7d07cc5994bbf6",
+      "src": "https://github.com/mxsdev/nvim-dap-vscode-js"
     },
     "nvim-dbee": {
       "rev": "dda517694889a5d238d7aa407403984da9f80cc0",

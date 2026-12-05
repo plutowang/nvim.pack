@@ -58,6 +58,7 @@ vim.pack.add({
   'https://github.com/rcarriga/nvim-dap-ui',
   'https://github.com/leoluz/nvim-dap-go',
   'https://github.com/theHamsta/nvim-dap-virtual-text',
+  'https://github.com/mxsdev/nvim-dap-vscode-js',
 
   -- Testing
   'https://github.com/nvim-neotest/neotest',
@@ -119,6 +120,7 @@ local dap_plugins = {
   'mason.nvim',
   'mason-tool-installer.nvim',
   'mason-nvim-dap.nvim',
+  'nvim-dap-vscode-js',
 }
 
 local test_plugins = {
@@ -216,7 +218,7 @@ pack.setup({
   -- Keymap-triggered (first keypress loads the module, then replays the key)
   -- -------------------------------------------------------------------------
 
-  { mod = 'debugging', keys = {
+  { mod = 'dap', keys = {
       { '<F5>',   desc = 'Debug Continue' },
       { '<F1>',   desc = 'Debug Step Into' },
       { '<F2>',   desc = 'Debug Step Over' },
@@ -312,7 +314,7 @@ vim.api.nvim_create_user_command('DapBuild', function(opts)
       return
     end
   end
-  local ok, mod = pcall(require, 'plugins.debugging')
+  local ok, mod = pcall(require, 'plugins.dap')
   if not ok then
     vim.notify('DapBuild: ' .. tostring(mod), vim.log.levels.ERROR, { title = 'DAP' })
     return

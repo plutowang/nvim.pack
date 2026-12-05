@@ -105,7 +105,7 @@ end
 function M.debug_test()
   local function debug(run_args)
     M.setup()
-    require('plugins.debugging')
+    require('plugins.dap')
     require('neotest').run.run(run_args)
   end
 

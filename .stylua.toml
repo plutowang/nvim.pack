@@ -1,0 +1,15 @@
+# StyLua configuration for nvim.pack.
+#
+# The existing Lua style uses two spaces for indentation and single-quoted
+# strings. Keep these settings aligned with that style so `conform.nvim` does
+# not reformat every file on save.
+#
+# Do not change these values without also updating the surrounding code style
+# and the contributor documentation.
+
+indent_type = "Spaces"
+indent_width = 2
+quote_style = "AutoPreferSingle"
+line_endings = "Unix"
+column_width = 200
+collapse_simple_statement = "FunctionOnly"

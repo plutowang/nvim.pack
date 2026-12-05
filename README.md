@@ -38,7 +38,12 @@ nvim.pack/
 │       ├── init.lua         # Plugin declarations & loading registry
 │       ├── catppuccin.lua   # Theme (loaded immediately)
 │       ├── completion.lua   # blink.cmp (inline ghost text, 200ms docs)
-│       ├── debugging.lua    # DAP ecosystem
+│       ├── dap/              # DAP ecosystem
+│       │   ├── init.lua      # UI, listeners, keymaps, launch
+│       │   ├── adapters.lua  # Mason + adapter registration
+│       │   ├── pipeline/     # Rust/Zig build -> candidates -> dSYM
+│       │   ├── js.lua        # Jest / Vitest / Mocha
+│       │   └── dart.lua      # Flutter test
 │       ├── deferred.lua     # render-markdown, snacks.image, colorizer, guess-indent, todo-comments
 │       ├── editing.lua      # indent-blankline, rainbow-delimiters, conform
 │       ├── git.lua          # gitsigns, diffview
@@ -174,7 +179,54 @@ Mason auto-installs LSP servers, but some servers need language runtimes:
 only when `dart` resolves on `PATH`, and `.dart` files are formatted manually
 (`<leader>f`) because `dart format` rewrites whole files.
 
-### Optional — Markdown (images & Mermaid diagrams)
+### Mason-Managed Tools (Exact List)
+
+This is the complete list of packages that this configuration asks Mason to install. It is generated from `lua/plugins/lsp.lua` and `lua/plugins/dap/adapters.lua`.
+
+### LSP Servers and Language Tools
+
+| Server / Tool | Mason Package | Purpose |
+| --- | --- | --- |
+| `angularls` | `angular-language-server` | Angular LSP |
+| `buf_ls` | `buf` | Protobuf / Buf LSP |
+| `graphql` | `graphql-language-service-cli` | GraphQL LSP |
+| `astro` | `astro-language-server` | Astro LSP |
+| `gopls` | `gopls` | Go LSP |
+| `html` | `html-lsp` | HTML LSP |
+| `tailwindcss` | `tailwindcss-language-server` | Tailwind CSS LSP |
+| `ts_ls` | `typescript-language-server` | TypeScript / JavaScript LSP |
+| `zls` | `zls` | Zig LSP |
+| `lua_ls` | `lua-language-server` | Lua LSP |
+| `gitlab_ci_ls` | `gitlab-ci-ls` | GitLab CI YAML LSP |
+| `stylua` | `stylua` | Lua formatter |
+| `prettier` | `prettier` | JS/TS/CSS/HTML formatter |
+| `prettierd` | `prettierd` | Prettier daemon |
+| `taplo` | `taplo` | TOML formatter |
+| `codespell` | `codespell` | Spell checking |
+| `goimports` | `goimports` | Go imports formatting |
+| `ast-grep` | `ast-grep` | Structural search / lint |
+
+### Debug Adapters
+
+| Adapter | Mason Package | Used For |
+| --- | --- | --- |
+| `delve` | `delve` | Go debugging |
+| `codelldb` | `codelldb` | Rust / Zig debugging |
+| `js-debug-adapter` | `js-debug-adapter` | Jest / Vitest / Mocha / TSX debugging |
+| `dart-debug-adapter` | `dart-debug-adapter` | Dart / Flutter test debugging |
+
+### Not Installed via Mason
+
+- `rust_analyzer`: managed by `rustaceanvim`, not Mason.
+- `dartls`: ships inside the Dart SDK, not a Mason package.
+
+To install everything manually:
+
+```vim
+:MasonInstall angular-language-server buf graphql-language-service-cli astro-language-server gopls html-lsp tailwindcss-language-server typescript-language-server zls lua-language-server gitlab-ci-ls stylua prettier prettierd taplo codespell goimports ast-grep delve codelldb js-debug-adapter dart-debug-adapter
+```
+
+## Optional — Markdown (images & Mermaid diagrams)
 
 Inline rendering in markdown buffers (snacks.nvim `image` module) covers regular images and mermaid code blocks. Mermaid needs the official mermaid-cli converter plus a Chromium-based browser for Puppeteer; non-PNG images are converted by ImageMagick.
 
