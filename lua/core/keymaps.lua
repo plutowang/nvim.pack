@@ -109,30 +109,55 @@ map('n', '<leader>nh', '<cmd>nohl<cr>', { desc = 'Clear search highlight' })
 -- Show file path
 map('n', '<leader>fp', '<cmd>echo expand("%:p")<cr>', { desc = 'Show [F]ile [P]ath' })
 
--- Copy line(s) with relative path annotation (count-aware, e.g., 3<leader>yy)
-map('n', '<leader>yy', function()
-  local count = vim.v.count1
-  local start = vim.fn.line('.')
-  local lines = vim.api.nvim_buf_get_lines(0, start - 1, start - 1 + count, false)
-  local text = table.concat(lines, '\n')
-  local file = vim.fn.expand('%:p')
-  local root = vim.fs.root(0, '.git') or vim.fn.getcwd()
-  local rel = vim.startswith(file, root) and file:sub(#root + 2) or file
-  vim.fn.setreg('+', text .. ' @' .. rel)
-  vim.notify('Copied ' .. count .. ' line(s) @' .. rel, vim.log.levels.INFO)
-end, { desc = 'Copy line(s) with path annotation' })
+-- opencode file references: copy @path#first-last for the current line span.
+-- opencode treats the mention as an autocomplete query: paste it, confirm the
+-- suggestion, and only the referenced lines are attached. Keep the string a
+-- single token -- a trailing space or punctuation suppresses the popup and the
+-- text is sent as plain text instead.
 
--- Copy visual selection with relative path annotation
-map('v', '<leader>y', function()
-  vim.cmd('noautocmd normal! y')
-  local current = vim.fn.getreg('"')
+-- opencode v2.4.3 rejects the open-ended form (`#8-`); it is emitted only when
+-- a span reaches the last line so a future release that accepts it gets the
+-- shorter form with no further change. To drop the format, set this to false or
+-- delete this constant plus the `elseif` below; `#N` and `#N-M` are unaffected.
+local OPENCODE_OPEN_ENDED = true
+
+local function copy_opencode_ref(first, last)
   local file = vim.fn.expand('%:p')
+  if file == '' then
+    vim.notify('opencode ref: buffer has no file name', vim.log.levels.WARN)
+    return
+  end
   local root = vim.fs.root(0, '.git') or vim.fn.getcwd()
-  local rel = vim.startswith(file, root) and file:sub(#root + 2) or file
-  vim.fn.setreg('+', current .. ' @' .. rel)
-  vim.fn.setreg('"', current .. ' @' .. rel)
-  vim.notify('Copied selection @' .. rel, vim.log.levels.INFO)
-end, { desc = 'Copy selection with path annotation' })
+  local rel = vim.startswith(file, root .. '/') and file:sub(#root + 2) or file
+  local ref
+  if first == last then
+    ref = ('@%s#%d'):format(rel, first)
+  elseif OPENCODE_OPEN_ENDED and last == vim.fn.line('$') then
+    ref = ('@%s#%d-'):format(rel, first)
+  else
+    ref = ('@%s#%d-%d'):format(rel, first, last)
+  end
+  vim.fn.setreg('+', ref)
+  vim.notify('Copied ' .. ref .. ' (Enter in opencode to attach)', vim.log.levels.INFO)
+end
+
+-- Count-aware line reference, e.g. 3<leader>yy -> @path#12-14
+map('n', '<leader>yy', function()
+  local first = vim.fn.line('.')
+  local last = math.min(first + vim.v.count1 - 1, vim.fn.line('$'))
+  copy_opencode_ref(first, last)
+end, { desc = 'Copy opencode ref for line(s)' })
+
+-- Visual selection reference; charwise, linewise and blockwise all reduce to a
+-- line span, and a reversed selection is normalised.
+map('v', '<leader>y', function()
+  local first, last = vim.fn.line('v'), vim.fn.line('.')
+  if first > last then
+    first, last = last, first
+  end
+  copy_opencode_ref(first, last)
+  vim.api.nvim_feedkeys(vim.keycode('<Esc>'), 'nx', false)
+end, { desc = 'Copy opencode ref for selection' })
 
 -- Toggle line wrapping
 map('n', '<leader>uw', '<cmd>set wrap!<cr>', { desc = 'Toggle line wrap' })
