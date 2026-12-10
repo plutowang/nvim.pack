@@ -63,7 +63,10 @@ vim.api.nvim_create_autocmd('LspAttach', {
     local client = vim.lsp.get_client_by_id(event.data.client_id)
 
     -- Document highlight on cursor hold
-    if client and client:supports_method(vim.lsp.protocol.Methods.textDocument_documentHighlight, event.buf) then
+    if client
+      and not vim.b[event.buf].bigfile
+      and client:supports_method(vim.lsp.protocol.Methods.textDocument_documentHighlight, event.buf)
+    then
       local highlight_augroup = vim.api.nvim_create_augroup('nvimpack-lsp-highlight', { clear = false })
       vim.api.nvim_create_autocmd({ 'CursorHold', 'CursorHoldI' }, {
         buf = event.buf,
@@ -87,7 +90,9 @@ vim.api.nvim_create_autocmd('LspAttach', {
 
     -- Inlay hints: enable on attach, toggle keymap
     if client and client:supports_method(vim.lsp.protocol.Methods.textDocument_inlayHint, event.buf) then
-      vim.lsp.inlay_hint.enable(true, { bufnr = event.buf })
+      if not vim.b[event.buf].bigfile then
+        vim.lsp.inlay_hint.enable(true, { bufnr = event.buf })
+      end
       map('<leader>th', function()
         local enabled = vim.lsp.inlay_hint.is_enabled { bufnr = event.buf }
         vim.lsp.inlay_hint.enable(not enabled, { bufnr = event.buf })
@@ -110,7 +115,7 @@ vim.api.nvim_create_autocmd('InsertLeave', {
   group = 'nvimpack-inlay-hints-insert',
   callback = function(event)
     vim.schedule(function()
-      if vim.api.nvim_buf_is_valid(event.buf) then
+      if vim.api.nvim_buf_is_valid(event.buf) and not vim.b[event.buf].bigfile then
         vim.lsp.inlay_hint.enable(true, { bufnr = event.buf })
       end
     end)
@@ -481,11 +486,38 @@ vim.list_extend(ensure_installed, {
   'ast-grep',
 })
 
+local function is_diffview_buffer(bufnr)
+  return vim.api.nvim_buf_get_name(bufnr):find('^diffview://', 1) ~= nil or vim.b[bufnr].diffview == true
+end
+
+-- Activate LSP only after a diffview-created normal file is focused.
+vim.api.nvim_create_autocmd('BufEnter', {
+  group = vim.api.nvim_create_augroup('nvimpack-diffview-activation', { clear = true }),
+  callback = function(ev)
+    if not vim.b[ev.buf].diffview then return end
+    if vim.api.nvim_buf_get_name(ev.buf):find('^diffview://', 1) then return end
+    vim.b[ev.buf].diffview = nil
+    local ft = vim.bo[ev.buf].filetype
+    if ft ~= '' then pcall(vim.cmd, 'doautocmd FileType ' .. ft) end
+  end,
+})
+
 for server_name, server_config in pairs(servers) do
   server_config.capabilities = vim.tbl_deep_extend('force', {}, capabilities, server_config.capabilities or {})
+  -- Skip virtual diffview buffers during activation. Normal buffers keep their
+  -- existing LSP lifecycle; no stop/restart is needed around diffview.
+  local markers = server_config.root_markers
+  server_config.root_dir = function(bufnr, on_dir)
+    if is_diffview_buffer(bufnr) then return end
+    local root = vim.fs.root(bufnr, markers or {})
+    on_dir(root or vim.uv.cwd())
+  end
   vim.lsp.config(server_name, server_config)
   vim.lsp.enable(server_name)
 end
+
+-- Used to pause and resume LSP while diffview is active.
+vim.g.nvimpack_lsp_configs = vim.tbl_keys(servers)
 
 -- =============================================================================
 -- angularls: manual start via vim.lsp.start()
@@ -504,6 +536,7 @@ vim.api.nvim_create_autocmd('FileType', {
   group = vim.api.nvim_create_augroup('nvimpack-angularls', { clear = true }),
   pattern = { 'typescript', 'htmlangular' },
   callback = function(ev)
+    if is_diffview_buffer(ev.buf) then return end
     local root = vim.fs.root(ev.buf, { 'angular.json', 'project.json', 'nx.json' })
     if not root then return end
     -- Guard: bail if @angular/core is absent (e.g. non-Angular Nx monorepo).

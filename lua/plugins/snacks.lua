@@ -2,32 +2,14 @@
 -- All Snacks configuration lives here because Snacks.setup is single-shot.
 
 local M = {}
-local gitignore = require('core.gitignore')
 -- Image conversion needs ImageMagick (identify is part of it). Without it,
 -- enabling the doc image module only produces conversion failures.
 local has_image_converter = vim.fn.executable('magick') == 1 or vim.fn.executable('identify') == 1
 local configured = false
 
---- fd args that keep `docs/` searchable while still respecting .gitignore.
---- Returns nil when docs/ is not gitignored, so fd keeps its default behavior.
-local function files_args()
-  local ignore = gitignore.ignore_file()
-  if not ignore then return nil end
-  return { '--type', 'f', '--strip-cwd-prefix', '--no-ignore-vcs', '--ignore-file', ignore }
-end
-
---- rg args with the same docs/ whitelist contract.
-local function grep_args()
-  local ignore = gitignore.ignore_file()
-  if not ignore then return nil end
-  return { '--no-ignore-vcs', '--ignore-file', ignore }
-end
-
---- grep_word replaces its default args, so --word-regexp must be re-added.
-local function word_args()
-  local ignore = gitignore.ignore_file()
-  if not ignore then return { '--word-regexp' } end
-  return { '--word-regexp', '--no-ignore-vcs', '--ignore-file', ignore }
+--- Absolute path to the project's docs/ directory.
+local function docs_dir()
+  return (vim.fs.root(0, '.git') or vim.uv.cwd()) .. '/docs'
 end
 
 function M.setup()
@@ -131,19 +113,35 @@ function M.setup()
     { desc = '[S]earch [H]elp' })
   vim.keymap.set('n', '<leader>sk', function() snacks.picker.keymaps({ global = true, ['local'] = true }) end,
     { desc = '[S]earch [K]eymaps' })
-  vim.keymap.set('n', '<leader>sf', function() snacks.picker.files({ cmd = 'fd', args = files_args() }) end,
+  vim.keymap.set('n', '<leader>sf', function() snacks.picker.files({ cmd = 'fd' }) end,
     { desc = '[S]earch [F]iles' })
+  vim.keymap.set('n', '<leader>sdf', function()
+    local dir = docs_dir()
+    if vim.fn.isdirectory(dir) == 0 then
+      vim.notify('No docs/ directory in this project', vim.log.levels.WARN)
+      return
+    end
+    snacks.picker.files({ dirs = { dir }, args = { '--no-ignore' } })
+  end, { desc = '[S]earch [D]ocs [F]iles' })
+  vim.keymap.set('n', '<leader>sdg', function()
+    local dir = docs_dir()
+    if vim.fn.isdirectory(dir) == 0 then
+      vim.notify('No docs/ directory in this project', vim.log.levels.WARN)
+      return
+    end
+    snacks.picker.grep({ dirs = { dir }, args = { '--no-ignore' }, live = true, regex = false })
+  end, { desc = '[S]earch [D]ocs by [G]rep' })
   vim.keymap.set('n', '<leader>ss', function() snacks.picker.pickers() end,
     { desc = '[S]earch [S]elect Picker' })
-  vim.keymap.set('n', '<leader>sw', function() snacks.picker.grep_word({ args = word_args() }) end,
+  vim.keymap.set('n', '<leader>sw', function() snacks.picker.grep_word({ args = { '--word-regexp' } }) end,
     { desc = '[S]earch current [W]ord' })
-  vim.keymap.set('n', '<leader>sd', function() snacks.picker.diagnostics() end,
-    { desc = '[S]earch [D]iagnostics' })
+  vim.keymap.set('n', '<leader>sx', function() snacks.picker.diagnostics() end,
+    { desc = '[S]earch Diagnostics' })
   vim.keymap.set('n', '<leader>sr', function() snacks.picker.resume() end,
     { desc = '[S]earch [R]esume' })
   vim.keymap.set('n', '<leader>s.', function() snacks.picker.recent() end,
     { desc = '[S]earch Recent Files ("." for repeat)' })
-  vim.keymap.set('n', '<leader>sg', function() snacks.picker.grep({ live = true, regex = false, args = grep_args() }) end,
+  vim.keymap.set('n', '<leader>sg', function() snacks.picker.grep({ live = true, regex = false }) end,
     { desc = '[S]earch by [G]rep (literal, <a-r> regex)' })
   vim.keymap.set('n', '<leader>sl', function() snacks.picker.git_log() end,
     { desc = '[S]earch Git [L]og' })

@@ -23,6 +23,7 @@ function M.which_key()
     },
     spec = {
       { '<leader>s', group = '[S]earch' },
+      { '<leader>sd', group = '[D]ocs' },
       { '<leader>e', group = '[E]xplorer' },
       { '<leader>g', group = '[G]it' },
       { '<leader>h', group = '[G]it [H]unk', mode = { 'n', 'v' } },
@@ -97,26 +98,50 @@ function M.native()
 end
 
 function M.bigfile()
-  -- Disable expensive features for files larger than 1.5 MB
+  -- Disable expensive features for files larger than 1.5 MB.
   local BIGFILE_SIZE = 1.5 * 1024 * 1024
-  vim.api.nvim_create_autocmd('BufReadPre', {
-    group = vim.api.nvim_create_augroup('nvimpack-bigfile', { clear = true }),
-    callback = function(ev)
-      local ok, stat = pcall(vim.uv.fs_stat, vim.api.nvim_buf_get_name(ev.buf))
-      if not ok or not stat or stat.size <= BIGFILE_SIZE then return end
-      vim.b[ev.buf].bigfile = true
-      -- Disable treesitter highlighting
-      vim.bo[ev.buf].syntax = 'off'
-      vim.treesitter.stop(ev.buf)
-      -- Disable folding
+  local group = vim.api.nvim_create_augroup('nvimpack-bigfile', { clear = true })
+  -- Capture defaults before any big-file mutation: vim.o reads the current
+  -- buffer/window for local options, so it cannot be used while restoring.
+  local defaults = {
+    swapfile = vim.o.swapfile,
+    undofile = vim.o.undofile,
+    foldmethod = vim.o.foldmethod,
+    foldexpr = vim.o.foldexpr,
+  }
+
+  local function apply(buf, big, size)
+    if big then
+      vim.b[buf].bigfile = true
+      vim.bo[buf].syntax = 'off'
+      vim.treesitter.stop(buf)
+      vim.bo[buf].swapfile = false
+      vim.bo[buf].undofile = false
       vim.wo.foldmethod = 'manual'
-      vim.wo.foldexpr   = ''
-      -- Disable swapfile for huge files
-      vim.bo[ev.buf].swapfile = false
+      vim.wo.foldexpr = ''
       vim.notify(
-        ('Big file (%.1f MB) — treesitter/folding disabled'):format(stat.size / 1024 / 1024),
+        ('Big file (%.1f MB) — treesitter/folding disabled'):format(size / 1024 / 1024),
         vim.log.levels.WARN
       )
+      return
+    end
+
+    -- A buffer that shrank must not stay in big-file mode.
+    if not vim.b[buf].bigfile then return end
+    vim.b[buf].bigfile = nil
+    vim.bo[buf].syntax = vim.bo[buf].filetype
+    vim.bo[buf].swapfile = defaults.swapfile
+    vim.bo[buf].undofile = defaults.undofile
+    vim.wo.foldmethod = defaults.foldmethod
+    vim.wo.foldexpr = defaults.foldexpr
+  end
+
+  vim.api.nvim_create_autocmd('BufReadPre', {
+    group = group,
+    callback = function(ev)
+      local ok, stat = pcall(vim.uv.fs_stat, vim.api.nvim_buf_get_name(ev.buf))
+      if not ok or not stat then return end
+      apply(ev.buf, stat.size > BIGFILE_SIZE, stat.size)
     end,
   })
 end

@@ -1,5 +1,73 @@
 local M = {}
 
+local diffview_lsp_paused = false
+local paused_buffers = {}
+
+local function lsp_config_names()
+  local names = vim.g.nvimpack_lsp_configs
+  return type(names) == 'table' and names or {}
+end
+
+local function set_lsp_paused(paused)
+  if paused then
+    if not diffview_lsp_paused then
+      paused_buffers = {}
+      for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_is_loaded(buf) and #vim.lsp.get_clients({ bufnr = buf }) > 0 then
+          paused_buffers[#paused_buffers + 1] = { buf = buf, ft = vim.bo[buf].filetype }
+        end
+      end
+    end
+    diffview_lsp_paused = true
+    for _, name in ipairs(lsp_config_names()) do
+      pcall(vim.lsp.enable, name, false)
+    end
+    return
+  end
+
+  if not diffview_lsp_paused then return end
+  diffview_lsp_paused = false
+  for _, name in ipairs(lsp_config_names()) do
+    pcall(vim.lsp.enable, name, true)
+  end
+
+  local restored = {}
+  for _, item in ipairs(paused_buffers) do
+    restored[item.buf] = true
+    if vim.api.nvim_buf_is_loaded(item.buf) and item.ft ~= '' then
+      pcall(vim.api.nvim_buf_call, item.buf, function()
+        vim.cmd('doautocmd FileType ' .. item.ft)
+      end)
+    end
+  end
+  paused_buffers = {}
+
+  local current = vim.api.nvim_get_current_buf()
+  if not restored[current] and vim.api.nvim_buf_is_loaded(current) then
+    local name = vim.api.nvim_buf_get_name(current)
+    local ft = vim.bo[current].filetype
+    if ft ~= '' and not name:find('^diffview://', 1) then
+      pcall(vim.cmd, 'doautocmd FileType ' .. ft)
+    end
+  end
+end
+
+-- Clean up diffview virtual buffers after the last view closes.
+local function cleanup_diffview_buffers()
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_valid(buf) then
+      local name = vim.api.nvim_buf_get_name(buf)
+      if name:find('^diffview://', 1) then
+        local gitsigns = package.loaded['gitsigns']
+        if gitsigns then pcall(gitsigns.detach, buf) end
+        if not vim.bo[buf].modified then
+          pcall(vim.api.nvim_buf_delete, buf, { force = false })
+        end
+      end
+    end
+  end
+end
+
 function M.signs()
   -- gitsigns.nvim
   local gitsigns = require('gitsigns')
@@ -74,9 +142,35 @@ function M.diff()
     },
     hooks = {
       -- Global 'list'/'wrap' are on (core/options.lua); both add noise here.
-      diff_buf_read = function()
+      diff_buf_read = function(bufnr)
+        -- Defer LSP activation for buffers opened by diffview.
+        vim.b[bufnr].diffview = true
         vim.opt_local.wrap = false
         vim.opt_local.list = false
+      end,
+      view_opened = function()
+        set_lsp_paused(true)
+      end,
+      view_enter = function()
+        set_lsp_paused(true)
+      end,
+      view_leave = function()
+        vim.schedule(function()
+          if require('diffview.lib').get_current_view() then return end
+          set_lsp_paused(false)
+        end)
+      end,
+      view_closed = function()
+        vim.schedule(function()
+          if #require('diffview.lib').views > 0 then return end
+          cleanup_diffview_buffers()
+          local buf = vim.api.nvim_get_current_buf()
+          local name = vim.api.nvim_buf_get_name(buf)
+          if vim.b[buf].diffview and not name:find('^diffview://', 1) then
+            vim.b[buf].diffview = nil
+          end
+          set_lsp_paused(false)
+        end)
       end,
     },
     keymaps = {
@@ -86,6 +180,14 @@ function M.diff()
       file_panel         = { { 'n', 'q', '<cmd>DiffviewClose<cr>', { desc = 'Close diffview' } } },
       file_history_panel = { { 'n', 'q', '<cmd>DiffviewClose<cr>', { desc = 'Close diffview' } } },
     },
+  })
+
+  vim.api.nvim_create_autocmd('FileType', {
+    group = vim.api.nvim_create_augroup('nvimpack-diffview-lsp', { clear = true }),
+    pattern = { 'DiffviewFiles', 'DiffviewFileHistory' },
+    callback = function()
+      set_lsp_paused(true)
+    end,
   })
 
   vim.opt.fillchars:append({ diff = '░' })

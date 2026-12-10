@@ -84,8 +84,8 @@ function M.format()
   require('conform').setup {
     notify_on_error = true,
     format_on_save = function(bufnr)
-      local disable_filetypes = { c = true, cpp = true, dart = true }
-      if disable_filetypes[vim.bo[bufnr].filetype] then
+      local disable_filetypes = { c = true, cpp = true }
+      if vim.b[bufnr].bigfile or disable_filetypes[vim.bo[bufnr].filetype] then
         return nil
       else
         return {

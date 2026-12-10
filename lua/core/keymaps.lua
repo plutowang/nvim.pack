@@ -20,17 +20,6 @@ map('n', '<leader>xq', vim.diagnostic.setloclist, { desc = 'Open diagnostic [Q]u
 map('t', '<Esc><Esc>', '<C-\\><C-n>', { desc = 'Exit terminal mode' })
 
 -- =============================================================================
--- NAVIGATION & WINDOW MANAGEMENT
--- =============================================================================
-
--- Window resizing
-map('n', '>', [[<cmd>vertical resize +5<cr>]], { desc = 'Increase vertical size' })
-map('n', '<', [[<cmd>vertical resize -5<cr>]], { desc = 'Decrease vertical size' })
-map('n', '+', [[<cmd>horizontal resize +2<cr>]], { desc = 'Increase horizontal size' })
-map('n', '-', [[<cmd>horizontal resize -2<cr>]], { desc = 'Decrease horizontal size' })
-map('n', '=', [[<cmd>wincmd =<cr>]], { desc = 'Equalize window sizes' })
-
--- =============================================================================
 -- BUFFER NAVIGATION
 -- Replaces barbar.nvim commands with native Vim equivalents.
 -- =============================================================================
@@ -71,8 +60,7 @@ map('n', '<leader>0', goto_last_listed_buf, { desc = 'Go to last buffer' })
 map('n', '<C-h>', '<cmd>bprev<cr>', { desc = 'Previous buffer' })
 map('n', '<C-l>', '<cmd>bnext<cr>', { desc = 'Next buffer' })
 
--- Close buffer (uses native bufdelete for safe window-layout-preserving close)
-map('n', '<C-x>', function()
+map('n', '<C-q>', function()
 	require('core.native').bufdelete()
 end, { desc = 'Close buffer' })
 
@@ -84,15 +72,8 @@ end, { desc = 'Close buffer' })
 map('v', '<', '<gv', { desc = 'Indent left and reselect' })
 map('v', '>', '>gv', { desc = 'Indent right and reselect' })
 
--- Move text up and down
-map('v', 'J', ":m '>+1<cr>gv=gv", { desc = 'Move selection down' })
-map('v', 'K', ":m '<-2<cr>gv=gv", { desc = 'Move selection up' })
-
 -- Better paste in visual mode
 map('v', 'p', '"_dP', { desc = 'Paste without overwriting clipboard' })
-
--- Join lines without moving cursor
-map('n', 'J', 'mzJ`z', { desc = 'Join lines without moving cursor' })
 
 -- Center screen when navigating
 map('n', '<C-u>', '<C-u>zz', { desc = 'Scroll up and center' })

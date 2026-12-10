@@ -82,7 +82,6 @@ vim.o.sidescrolloff = 8
 vim.o.updatetime = 250
 vim.o.timeoutlen = 300
 vim.opt.ttimeoutlen = 10
-vim.opt.lazyredraw = true
 vim.opt.swapfile = false
 vim.opt.backup = false
 vim.opt.writebackup = false

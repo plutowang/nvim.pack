@@ -14,13 +14,19 @@ function M.base()
   vim.api.nvim_create_autocmd('FileType', {
     group = vim.api.nvim_create_augroup('nvimpack-treesitter', { clear = true }),
     callback = function(args)
+      if vim.b[args.buf].bigfile then
+        -- Built-in ftplugins (e.g. runtime/ftplugin/lua.lua) start treesitter
+        -- before this FileType autocommand runs; stop it again.
+        vim.treesitter.stop(args.buf)
+        return
+      end
       pcall(vim.treesitter.start, args.buf)
     end,
   })
 
   -- Catch up: initial buffer's FileType fires before UIEnter
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype ~= '' then
+    if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].filetype ~= '' and not vim.b[buf].bigfile then
       pcall(vim.treesitter.start, buf)
     end
   end
