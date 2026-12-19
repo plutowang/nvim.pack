@@ -28,6 +28,7 @@ vim.pack.add({
   'https://github.com/saghen/blink.lib',
   { src = 'https://github.com/saghen/blink.cmp', version = 'main' },
   { src = 'https://github.com/saghen/blink.pairs', version = vim.version.range('*') },
+  'https://github.com/rafamadriz/friendly-snippets',
 
   -- Formatting
   'https://github.com/stevearc/conform.nvim',
@@ -205,7 +206,7 @@ pack.setup({
   -- -------------------------------------------------------------------------
   -- InsertEnter / CmdlineEnter (completion)
   -- -------------------------------------------------------------------------
-  { mod = 'completion', event = { 'InsertEnter', 'CmdlineEnter' }, packadd = { 'blink.lib', 'blink.cmp' } },
+  { mod = 'completion', event = { 'InsertEnter', 'CmdlineEnter' }, packadd = { 'blink.lib', 'blink.cmp', 'friendly-snippets' } },
 
   -- -------------------------------------------------------------------------
   -- BufReadPost / BufNewFile (format-on-save must exist before the first write)

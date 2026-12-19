@@ -4,7 +4,7 @@
 
 > **Note:** The canonical repository for this project is hosted on [Codeberg](https://codeberg.org/bwang-dev/nvim.pack). This GitHub repository is maintained solely as a read-only mirror. Please open issues and pull requests on Codeberg.
 
-A minimalist, declarative Neovim configuration built on **Neovim 0.12+'s native `vim.pack`** package management, orchestrated by a custom loading engine (`core.pack`). No third-party plugin manager required.
+A minimalist, declarative Neovim configuration built on **Neovim 0.13+'s native `vim.pack`** package management, orchestrated by a custom loading engine (`core.pack`). No third-party plugin manager required.
 
 ## Philosophy
 
@@ -263,12 +263,15 @@ Note: the `chromium` cask is disabled (Gatekeeper, 2026-09-01) — use a signed 
 
 ### To remove a plugin
 
-1. **Remove the declaration**: Delete the plugin from the `vim.pack.add` list in `lua/plugins/init.lua`.
-2. **Remove the registry entry**: Delete the corresponding entry from the `pack.setup` registry in `lua/plugins/init.lua` (the entry with `mod = '...'` that references the plugin in its `packadd` array).
-3. **Remove from disk**: Delete the plugin directory from `~/.local/share/nvim/site/pack/core/opt/<PluginName>`.
-4. **Clean the lock file** (optional but recommended): Remove the plugin entry from `nvim-pack-lock.json` to keep it in sync. If `vim.pack` auto-repairs it back on next startup, the plugin directory still exists on disk — remove that first, then the lock entry will stay removed.
+1. **Remove the configuration**: Delete the plugin from the `vim.pack.add` list, from the `pack.setup` registry in `lua/plugins/init.lua` (including its `packadd` arrays), and remove plugin-specific setup/keymaps from `lua/plugins/<domain>.lua`.
+2. **Restart Neovim** so the plugin is no longer active.
+3. **Remove from disk and lockfile**: Run `:packdel <PluginName>` (or `:packdel! <PluginName>` to force-remove an active plugin). `vim.pack` deletes the plugin directory and removes its lockfile entry.
 
-## Native 0.12 Features
+### To update plugins
+
+Run `:packupdate` to review updates in the confirmation buffer and `:write` to apply them (`:packupdate!` skips confirmation; `:packupdate ++offline` skips downloading new updates). Updates are logged to `nvim-pack.log` under `stdpath('log')` (`~/.local/state/nvim/logs` on macOS). Plain `vim.pack.get()` is offline and inspects known revisions; use `vim.pack.get(nil, { offline = false })` to fetch/check pending remote updates (`rev_to` field) before updating.
+
+## Native Features
 
 - **Diff**: `'diffopt'` uses `inline:word` and `algorithm:histogram`. diffview is independent; gitsigns derives its diff algorithm from `'diffopt'`.
 - **UI2**: `vim._core.ui2` is enabled when a UI is attached. `cmdheight=1` keeps the command line visible and the view stable; it remains `1` in headless/CI. If messages spill, increase it to `2`.
@@ -279,6 +282,9 @@ Note: the `chromium` cask is disabled (Gatekeeper, 2026-09-01) — use a signed 
 - **LSP progress**: `LspProgress` drives a native OSC 9;4 terminal progress bar. Ghostty resets an idle bar after ~15 s; there is no keepalive timer and no polling.
 - **Statusline**: an event-driven active-token cache drives an O(1) provider; idle client names remain visible; `WinEnter` keeps the global statusline in sync when switching windows.
 - **Canvas**: `'fillchars'` blanks `eob`/`fold`; split and float borders take their colour from `WinSeparator`/`FloatBorder`.
+- **0.13**: `vim.hl.hl_op()` highlights yanks and puts; `'foldexpr'` is assigned the Lua function `vim.treesitter.foldexpr`; `'cmdheight'` is tabpage-local, so no `TabEnter` reset autocmd is needed.
+- **0.13 built-ins**: `dir.lua` and `zip.lua` are disabled (`loaded_nvim_dir_plugin`, `loaded_nvim_zip_plugin`) to keep the previous no-directory-browser/no-archive-browser surface.
+- **Snippets**: blink.cmp's default preset uses native `vim.snippet`; `friendly-snippets` is packadd'ed with the completion entry and auto-discovered by blink.
 
 ## Known Pitfalls
 

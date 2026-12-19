@@ -48,6 +48,83 @@ if vim.fn.has('nvim-0.12') == 1 then
   pcall(function() vim.o.pumborder = 'rounded' end)
 end
 
+-- Terminal title: compact repo path for Ghostty tabs. Files show their path
+-- relative to the repo root; deep paths keep the last directory and file with
+-- '…/' for omitted directories. Native %m keeps the modified flag; titlelen=0
+-- lets the terminal truncate if still too long.
+vim.o.title = true
+vim.o.titlelen = 0
+
+local title_aug = vim.api.nvim_create_augroup('buffer-title', { clear = true })
+local title_cache = {} -- [bufnr] = { key = string, template = string }
+
+local function escape_title(text)
+  return (text:gsub('%%', '%%%%'):gsub('%c', ' '))
+end
+
+local function compact_path(relative)
+  local parts = {}
+  for part in relative:gmatch('[^/\\]+') do
+    parts[#parts + 1] = part
+  end
+  if #parts <= 2 then
+    return relative
+  end
+  return '…/' .. parts[#parts - 1] .. '/' .. parts[#parts]
+end
+
+local function title_for(buf)
+  local name = vim.api.nvim_buf_get_name(buf)
+  local is_file = name ~= '' and vim.bo[buf].buftype == '' and not name:match('^%a[%w+.-]*://')
+  local key = is_file and name or vim.fn.getcwd()
+
+  local hit = title_cache[buf]
+  if hit and hit.key == key then
+    return hit.template
+  end
+
+  local root = vim.fs.root(buf, '.git')
+  if not root then
+    root = is_file and vim.fs.dirname(name) or vim.fn.getcwd()
+  end
+
+  local project = vim.fs.basename(root) or ''
+  if project == '' then
+    project = 'root'
+  end
+
+  local template
+  if is_file then
+    local relative = vim.fs.relpath(root, name) or vim.fs.basename(name) or ''
+    if relative ~= '' then
+      template = escape_title(project .. '/' .. compact_path(relative)) .. '%m'
+    end
+  end
+  if not template then
+    template = escape_title(project) .. '/%t%m'
+  end
+
+  title_cache[buf] = { key = key, template = template }
+  return template
+end
+
+local function update_title()
+  local title = title_for(vim.api.nvim_get_current_buf())
+  if vim.o.titlestring ~= title then
+    vim.o.titlestring = title
+  end
+end
+
+vim.api.nvim_create_autocmd({ 'BufEnter', 'BufFilePost', 'BufNew', 'DirChanged' }, {
+  group = title_aug,
+  callback = update_title,
+})
+
+vim.api.nvim_create_autocmd({ 'BufDelete', 'BufWipeout' }, {
+  group = title_aug,
+  callback = function(args) title_cache[args.buf] = nil end,
+})
+
 -- =============================================================================
 -- Canvas
 -- =============================================================================
@@ -85,9 +162,9 @@ vim.opt.ttimeoutlen = 10
 vim.opt.swapfile = false
 vim.opt.backup = false
 vim.opt.writebackup = false
-vim.opt.shortmess:append 'c'
+vim.opt.shortmess:append('c')
 vim.opt.synmaxcol = 500
-vim.opt.regexpengine = 0  -- auto-select best regex engine
+vim.opt.regexpengine = 0 -- auto-select best regex engine
 
 -- =============================================================================
 -- Files & History
@@ -109,7 +186,11 @@ vim.o.splitbelow = true
 -- Folding
 -- =============================================================================
 vim.o.foldmethod = 'expr'
-vim.opt.foldexpr = "v:lua.vim.treesitter.foldexpr()"
+if vim.fn.has('nvim-0.13') == 1 then
+  vim.wo.foldexpr = vim.treesitter.foldexpr
+else
+  vim.wo.foldexpr = 'v:lua.vim.treesitter.foldexpr()'
+end
 if vim.fn.has('nvim-0.12') == 1 then
   vim.opt.foldtext = ''
 end
@@ -143,12 +224,12 @@ vim.opt.completeopt = { 'menu', 'menuone', 'noselect' }
 -- =============================================================================
 -- Filetype detection patches
 -- =============================================================================
-vim.filetype.add {
+vim.filetype.add({
   pattern = {
     ['.*/.*%.component%.html'] = 'htmlangular',
     ['%.gitlab%-ci%.ya?ml'] = 'yaml.gitlab',
   },
-}
+})
 
 -- Load matchit on demand for HTML/XML so % can match tags without enabling
 -- the Vimscript plugin for every filetype.
@@ -180,9 +261,7 @@ end
 local ui2_active = false
 if vim.fn.has('nvim-0.12') == 1 then
   local function enable_ui2()
-    local ok = pcall(function()
-      require('vim._core.ui2').enable()
-    end)
+    local ok = pcall(function() require('vim._core.ui2').enable() end)
     ui2_active = ok and #vim.api.nvim_list_uis() > 0
     return ui2_active
   end
@@ -191,16 +270,10 @@ if vim.fn.has('nvim-0.12') == 1 then
   if not ui2_active then
     vim.api.nvim_create_autocmd('UIEnter', {
       once = true,
-      callback = function()
-        enable_ui2()
-      end,
+      callback = function() enable_ui2() end,
     })
   end
 end
 
--- Keep one command-line row visible at all times; 'cmdheight' is tabpage-local.
-local function set_cmdheight()
-  vim.o.cmdheight = 1
-end
-set_cmdheight()
-vim.api.nvim_create_autocmd('TabEnter', { callback = set_cmdheight })
+-- Keep one command-line row visible; 0.13: tabpage-local (default 1).
+vim.o.cmdheight = 1

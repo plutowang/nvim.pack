@@ -7,11 +7,21 @@
 -- =============================================================================
 -- HIGHLIGHT ON YANK
 -- =============================================================================
-vim.api.nvim_create_autocmd('TextYankPost', {
-  desc = 'Highlight when yanking (copying) text',
-  group = vim.api.nvim_create_augroup('nvimpack-highlight-yank', { clear = true }),
+-- 0.13 adds TextPutPost and hl_op; keep 0.12 fallback via on_yank.
+local highlight_events = { 'TextYankPost' }
+local highlight_callback = vim.hl.on_yank
+local highlight_desc = 'Highlight when yanking (copying) text'
+if vim.hl.hl_op then
+  highlight_events[#highlight_events + 1] = 'TextPutPost'
+  highlight_callback = vim.hl.hl_op
+  highlight_desc = 'Highlight when yanking (copying) or putting text'
+end
+
+vim.api.nvim_create_autocmd(highlight_events, {
+  desc = highlight_desc,
+  group = vim.api.nvim_create_augroup('nvimpack-highlight-op', { clear = true }),
   callback = function()
-    vim.hl.on_yank()
+    highlight_callback()
   end,
 })
 

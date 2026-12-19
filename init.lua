@@ -1,10 +1,16 @@
 -- =============================================================================
--- Neovim 0.12+ configuration using vim.pack + core.pack loading engine
+-- Neovim 0.13+ configuration using vim.pack + core.pack loading engine
 -- =============================================================================
 
 -- Enable the new Lua loader for faster startup
 if vim.loader then
   vim.loader.enable()
+end
+
+-- Neovim 0.13 removed deprecated vim.tbl_islist; neotest-mocha still calls it
+-- in build_spec. Alias vim.islist on 0.13+ until the adapter fixes its call.
+if vim.fn.has('nvim-0.13') == 1 and not vim.tbl_islist then
+  vim.tbl_islist = vim.islist
 end
 
 vim.g.mapleader = ' '
@@ -35,6 +41,8 @@ local disabled_built_ins = {
   'gzip', 'zip', 'zipPlugin', 'tar', 'tarPlugin',
   'getscript', 'getscriptPlugin', 'vimball', 'vimballPlugin',
   '2html_plugin', 'logipat', 'rrhelper', 'spellfile_plugin', 'matchit',
+  -- Neovim 0.13 built-ins: keep previous no-directory-browser/no-zip surface.
+  'nvim_dir_plugin', 'nvim_zip_plugin',
 }
 for _, plugin in ipairs(disabled_built_ins) do
   vim.g['loaded_' .. plugin] = 1

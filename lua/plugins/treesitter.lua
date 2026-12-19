@@ -79,7 +79,7 @@ function M.context()
         'Trouble', 'trouble', 'lazy', 'mason',
         'notify', 'toggleterm', 'lazyterm',
       }
-      return not vim.tbl_contains(disabled_filetypes, filetype)
+      return not vim.list_contains(disabled_filetypes, filetype)
     end,
   })
 

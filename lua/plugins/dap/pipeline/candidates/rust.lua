@@ -24,10 +24,10 @@ local function rust_candidate_score(buffer, manifest_path, src_path, kinds)
   end
   local relative = buffer:sub(#manifest_dir + 2)
   local bin_source = relative == 'src/main.rs' or relative:match('^src/bin/') ~= nil
-  if vim.tbl_contains(kinds, 'lib') and relative:match('^src/') and not bin_source then
+  if vim.list_contains(kinds, 'lib') and relative:match('^src/') and not bin_source then
     return SCORE_LIB
   end
-  if (vim.tbl_contains(kinds, 'bin') or vim.tbl_contains(kinds, 'test')) and bin_source then
+  if (vim.list_contains(kinds, 'bin') or vim.list_contains(kinds, 'test')) and bin_source then
     return SCORE_BIN
   end
   return SCORE_PACKAGE
@@ -43,10 +43,10 @@ local function rust_candidates(stdout, _root)
       and type(message.executable) == 'string'
       and message.target and message.profile then
       local kinds = message.target.kind or {}
-      if not vim.tbl_contains(kinds, 'custom-build') and not seen[message.executable] then
+      if not vim.list_contains(kinds, 'custom-build') and not seen[message.executable] then
         seen[message.executable] = true
         local kind_label
-        if vim.tbl_contains(kinds, 'test') then
+        if vim.list_contains(kinds, 'test') then
           kind_label = 'integration test'
         else
           kind_label = table.concat(kinds, ', ')
