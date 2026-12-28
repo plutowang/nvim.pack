@@ -9,22 +9,6 @@ vim.g.loaded_perl_provider = 0
 vim.g.loaded_ruby_provider = 0
 vim.g.loaded_python_provider = 0
 
--- Disable unused built-in plugins for startup speed
-vim.g.loaded_matchit = 1
-vim.g.loaded_matchparen = 1
-vim.g.loaded_netrw = 1
-vim.g.loaded_netrwPlugin = 1
-vim.g.loaded_gzip = 1
-vim.g.loaded_tar = 1
-vim.g.loaded_tarPlugin = 1
-vim.g.loaded_zip = 1
-vim.g.loaded_zipPlugin = 1
-vim.g.loaded_2html_plugin = 1
-vim.g.loaded_vimball = 1
-vim.g.loaded_vimballPlugin = 1
-vim.g.loaded_getscript = 1
-vim.g.loaded_getscriptPlugin = 1
-
 -- Nerd Font availability flag (used by plugins)
 vim.g.have_nerd_font = true
 
@@ -42,11 +26,8 @@ vim.o.laststatus = 3
 vim.opt.pumblend = 12
 vim.opt.winblend = 12
 vim.opt.smoothscroll = true
--- 0.12+ features; has() is a floor, so this remains active on 0.13+.
-if vim.fn.has('nvim-0.12') == 1 then
-  pcall(function() vim.o.winborder = 'rounded' end)
-  pcall(function() vim.o.pumborder = 'rounded' end)
-end
+vim.o.winborder = 'rounded'
+vim.o.pumborder = 'rounded'
 
 -- Terminal title: compact repo path for Ghostty tabs. Files show their path
 -- relative to the repo root; deep paths keep the last directory and file with
@@ -186,14 +167,8 @@ vim.o.splitbelow = true
 -- Folding
 -- =============================================================================
 vim.o.foldmethod = 'expr'
-if vim.fn.has('nvim-0.13') == 1 then
-  vim.wo.foldexpr = vim.treesitter.foldexpr
-else
-  vim.wo.foldexpr = 'v:lua.vim.treesitter.foldexpr()'
-end
-if vim.fn.has('nvim-0.12') == 1 then
-  vim.opt.foldtext = ''
-end
+vim.wo.foldexpr = vim.treesitter.foldexpr
+vim.opt.foldtext = ''
 vim.o.foldlevel = 99
 vim.o.foldlevelstart = 99
 vim.o.foldenable = true
@@ -202,17 +177,15 @@ vim.opt.foldnestmax = 3
 -- =============================================================================
 -- Diff
 -- =============================================================================
-if vim.fn.has('nvim-0.12') == 1 then
-  vim.opt.diffopt = {
-    'internal',
-    'filler',
-    'closeoff',
-    'indent-heuristic',
-    'inline:word',
-    'algorithm:histogram',
-    'linematch:40',
-  }
-end
+vim.opt.diffopt = {
+  'internal',
+  'filler',
+  'closeoff',
+  'indent-heuristic',
+  'inline:word',
+  'algorithm:histogram',
+  'linematch:40',
+}
 
 -- =============================================================================
 -- Completion
@@ -258,21 +231,16 @@ vim.api.nvim_open_win = function(buffer, enter, config)
   return orig_open_win(buffer, enter, config)
 end
 
-local ui2_active = false
-if vim.fn.has('nvim-0.12') == 1 then
-  local function enable_ui2()
-    local ok = pcall(function() require('vim._core.ui2').enable() end)
-    ui2_active = ok and #vim.api.nvim_list_uis() > 0
-    return ui2_active
-  end
+local function enable_ui2()
+  local ok = pcall(function() require('vim._core.ui2').enable() end)
+  return ok and #vim.api.nvim_list_uis() > 0
+end
 
-  ui2_active = enable_ui2()
-  if not ui2_active then
-    vim.api.nvim_create_autocmd('UIEnter', {
-      once = true,
-      callback = function() enable_ui2() end,
-    })
-  end
+if not enable_ui2() then
+  vim.api.nvim_create_autocmd('UIEnter', {
+    once = true,
+    callback = function() enable_ui2() end,
+  })
 end
 
 -- Keep one command-line row visible; 0.13: tabpage-local (default 1).

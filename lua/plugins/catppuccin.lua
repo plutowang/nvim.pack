@@ -1,20 +1,14 @@
 -- Catppuccin colorscheme
 
+local palette = require('core.palette')
+
 local themes = {
   latte = { flavour = 'latte', background = 'light' },
   nge = {
     flavour = 'mocha',
     background = 'dark',
     color_overrides = {
-      mocha = {
-        base = '#181825',
-        mantle = '#11111b',
-        surface0 = '#2a2a37',
-        lavender = '#b4befe',
-        green = '#a6e3a1',
-        mauve = '#cba6f7',
-        peach = '#fab387',
-      },
+      mocha = palette.nge,
     },
   },
 }
@@ -44,10 +38,10 @@ local theme_colors = {
   get_badge_colors = function(component)
     local is_nge = get_active_theme_name() == 'nge'
     if component == 'theme' then
-      return is_nge and { fg = '#11111b', bg = '#b4befe', bold = true }
+      return is_nge and { fg = palette.nge.base, bg = palette.nge.lavender, bold = true }
                     or { fg = '#4c4f69', bg = '#f5c2e7', bold = true }
     else
-      return is_nge and { fg = '#11111b', bg = '#a6e3a1', bold = true }
+      return is_nge and { fg = palette.nge.base, bg = palette.nge.green, bold = true }
                     or { fg = '#eff1f5', bg = '#8839ef', bold = true }
     end
   end,
@@ -160,6 +154,13 @@ local function apply_theme(theme_config)
   }
 end
 
+local function set_terminal_colors(theme_name)
+  local colors = palette.terminal[theme_name]
+  for i = 0, 15 do
+    vim.g['terminal_color_' .. i] = colors[i]
+  end
+end
+
 local function toggle_between_themes()
   local current = get_active_theme_name()
   local new_theme = current == 'latte' and 'nge' or 'latte'
@@ -172,22 +173,7 @@ local function toggle_between_themes()
   vim.cmd('colorscheme catppuccin')
 
   -- Reapply terminal colors (Catppuccin term_colors reset them)
-  vim.g.terminal_color_0  = '#5c5f77'
-  vim.g.terminal_color_1  = '#d20f39'
-  vim.g.terminal_color_2  = '#40a02b'
-  vim.g.terminal_color_3  = '#df8e1d'
-  vim.g.terminal_color_4  = '#1e66f5'
-  vim.g.terminal_color_5  = '#8839ef'
-  vim.g.terminal_color_6  = '#179299'
-  vim.g.terminal_color_7  = '#7c7f93'
-  vim.g.terminal_color_8  = '#6c6f85'
-  vim.g.terminal_color_9  = '#d20f39'
-  vim.g.terminal_color_10 = '#40a02b'
-  vim.g.terminal_color_11 = '#fe640b'
-  vim.g.terminal_color_12 = '#1e66f5'
-  vim.g.terminal_color_13 = '#8839ef'
-  vim.g.terminal_color_14 = '#179299'
-  vim.g.terminal_color_15 = '#4c4f69'
+  set_terminal_colors(new_theme)
 
   if package.loaded['heirline'] then
     require('heirline').reset_highlights()
@@ -196,6 +182,10 @@ local function toggle_between_themes()
 end
 
 _G.toggle_color_theme = toggle_between_themes
+
+vim.api.nvim_create_user_command('NGE', toggle_between_themes, {
+  desc = 'Toggle Latte / NGE theme',
+})
 
 -- UI tweaks
 vim.opt.shortmess:append 'q'
@@ -213,21 +203,5 @@ require('core.surfaces').attach()
 
 vim.cmd.colorscheme 'catppuccin'
 
--- Terminal color palette — Catppuccin Latte (light-background compatible)
--- Set AFTER colorscheme so Catppuccin's compiled term_colors takes a back seat.
-vim.g.terminal_color_0  = '#5c5f77'
-vim.g.terminal_color_1  = '#d20f39'
-vim.g.terminal_color_2  = '#40a02b'
-vim.g.terminal_color_3  = '#df8e1d'
-vim.g.terminal_color_4  = '#1e66f5'
-vim.g.terminal_color_5  = '#8839ef'
-vim.g.terminal_color_6  = '#179299'
-vim.g.terminal_color_7  = '#7c7f93'
-vim.g.terminal_color_8  = '#6c6f85'
-vim.g.terminal_color_9  = '#d20f39'
-vim.g.terminal_color_10 = '#40a02b'
-vim.g.terminal_color_11 = '#fe640b'
-vim.g.terminal_color_12 = '#1e66f5'
-vim.g.terminal_color_13 = '#8839ef'
-vim.g.terminal_color_14 = '#179299'
-vim.g.terminal_color_15 = '#4c4f69'
+-- Terminal color palette follows the active theme.
+set_terminal_colors(current_theme)

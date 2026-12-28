@@ -7,9 +7,9 @@ if vim.loader then
   vim.loader.enable()
 end
 
--- Neovim 0.13 removed deprecated vim.tbl_islist; neotest-mocha still calls it
--- in build_spec. Alias vim.islist on 0.13+ until the adapter fixes its call.
-if vim.fn.has('nvim-0.13') == 1 and not vim.tbl_islist then
+-- Neovim 0.13 removed deprecated vim.tbl_islist; neotest-mocha (pinned rev)
+-- still calls it in build_spec. Alias vim.islist until the adapter fixes its call.
+if not vim.tbl_islist then
   vim.tbl_islist = vim.islist
 end
 
@@ -41,6 +41,7 @@ local disabled_built_ins = {
   'gzip', 'zip', 'zipPlugin', 'tar', 'tarPlugin',
   'getscript', 'getscriptPlugin', 'vimball', 'vimballPlugin',
   '2html_plugin', 'logipat', 'rrhelper', 'spellfile_plugin', 'matchit',
+  'matchparen',
   -- Neovim 0.13 built-ins: keep previous no-directory-browser/no-zip surface.
   'nvim_dir_plugin', 'nvim_zip_plugin',
 }

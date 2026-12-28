@@ -9,8 +9,13 @@ local map = vim.keymap.set
 -- BASIC
 -- =============================================================================
 
--- Clear highlights on search when pressing <Esc> in normal mode
-map('n', '<Esc>', '<cmd>nohlsearch<CR>')
+-- Replicate 0.13's default Normal-mode CTRL-L mapping (:help CTRL-L-default):
+-- clear search highlighting, update diffs, clear multicursors, and redraw.
+-- <C-l> is bound to buffer navigation below, so <Esc> keeps this reachable.
+local CTRL_L_DEFAULT = '<Cmd>nohlsearch<Bar>diffupdate'
+  .. '<Bar>call nvim_buf_clear_namespace(0, nvim_create_namespace("nvim.multicursor"), 0, -1)'
+  .. '<Bar>normal! <C-L><CR>'
+map('n', '<Esc>', CTRL_L_DEFAULT, { desc = 'Clear search highlight, diffs, multicursors (CTRL-L-default)' })
 
 -- Diagnostic keymaps
 map('n', '<leader>xe', vim.diagnostic.open_float, { desc = 'Show diagnostic [E]rror messages' })
@@ -157,3 +162,11 @@ map('n', '<leader>ut', function()
     vim.notify('Theme toggle not available', vim.log.levels.ERROR)
   end
 end, { desc = '[U]tility [T]heme toggle (Latte ↔ NGE)' })
+
+map('n', '<leader>zn', function()
+  if _G.toggle_color_theme then
+    _G.toggle_color_theme()
+  else
+    vim.notify('Theme toggle not available', vim.log.levels.ERROR)
+  end
+end, { desc = 'NGE theme toggle (Latte ↔ NGE)' })

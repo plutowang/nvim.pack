@@ -96,6 +96,23 @@ M.provider = function()
   return ensure().bars
 end
 
+M.fingerprint = function(buf)
+  buf = buf or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_loaded(buf) or vim.bo[buf].buftype ~= '' then
+    return { hash = '', bars = PLACEHOLDER, short = '', placeholder = true }
+  end
+  local entry = build(buf)
+  if not entry.hash then
+    return { hash = '', bars = PLACEHOLDER, short = '', placeholder = true }
+  end
+  return {
+    hash = entry.hash,
+    bars = entry.bars,
+    short = entry.hash:sub(1, 8),
+    placeholder = false,
+  }
+end
+
 M.hl = function(self)
   local fg = vim.bo.modified and 'overlay0' or self:mode_color()
   return { fg = fg }

@@ -7,21 +7,11 @@
 -- =============================================================================
 -- HIGHLIGHT ON YANK
 -- =============================================================================
--- 0.13 adds TextPutPost and hl_op; keep 0.12 fallback via on_yank.
-local highlight_events = { 'TextYankPost' }
-local highlight_callback = vim.hl.on_yank
-local highlight_desc = 'Highlight when yanking (copying) text'
-if vim.hl.hl_op then
-  highlight_events[#highlight_events + 1] = 'TextPutPost'
-  highlight_callback = vim.hl.hl_op
-  highlight_desc = 'Highlight when yanking (copying) or putting text'
-end
-
-vim.api.nvim_create_autocmd(highlight_events, {
-  desc = highlight_desc,
+vim.api.nvim_create_autocmd({ 'TextYankPost', 'TextPutPost' }, {
+  desc = 'Highlight when yanking (copying) or putting text',
   group = vim.api.nvim_create_augroup('nvimpack-highlight-op', { clear = true }),
   callback = function()
-    highlight_callback()
+    vim.hl.hl_op()
   end,
 })
 
@@ -100,7 +90,7 @@ vim.api.nvim_create_autocmd('VimLeavePre', {
 -- =============================================================================
 
 local _session_dir = vim.fn.stdpath('data') .. '/sessions'
-vim.fn.mkdir(_session_dir, 'p')
+vim.fs.mkdir(_session_dir, { parents = true })
 
 -- Expose session dir for keymaps in tools.lua
 vim.g._native_session_dir = _session_dir

@@ -218,7 +218,7 @@ function M.productivity()
       if not new_path or new_path == '' or new_path == old then return end
       -- Create parent directories if needed
       local dir = vim.fn.fnamemodify(new_path, ':h')
-      vim.fn.mkdir(dir, 'p')
+      vim.fs.mkdir(dir, { parents = true })
       local ok, err = pcall(rename_with_lsp, old, new_path)
       if not ok then
         vim.notify('Move failed: ' .. tostring(err), vim.log.levels.ERROR)

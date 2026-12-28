@@ -39,6 +39,7 @@ function M.which_key()
       { '<leader>b', group = '[B]uffer' },
       { '<leader>n', group = '[N]o/Clear' },
       { '<leader>u', group = '[U]tility/Settings' },
+      { '<leader>z', group = 'NGE / MAGI' },
       { '<leader>f', group = '[F]ile' },
       { '<leader>o', group = '[O]penCode' },
       { 'gr', group = 'LSP Actions' },

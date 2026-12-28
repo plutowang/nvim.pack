@@ -157,6 +157,9 @@ pack.setup({
   -- -------------------------------------------------------------------------
   -- { mod = 'lualine',    event = 'UIEnter', packadd = { 'lualine.nvim', 'nvim-web-devicons' } },
   { mod = 'heirline',   event = 'UIEnter', packadd = { 'heirline.nvim', 'nvim-web-devicons' } },
+  { mod = 'easter_eggs_nge', fn = 'setup', event = 'UIEnter' },
+  { mod = 'easter_eggs_conan', fn = 'setup', event = 'UIEnter' },
+  { mod = 'magi', fn = 'setup', keys = { { '<leader>zm', desc = 'Open MAGI console' } } },
   { mod = 'ui',         fn = 'which_key', event = 'UIEnter', packadd = { 'which-key.nvim' } },
   { mod = 'opencode',   fn = 'setup', keys = {
       { '<leader>oa', mode = { 'n', 'x' }, desc = '[O]penCode [A]sk' },
@@ -326,3 +329,14 @@ end, {
   end,
   desc = 'Build Rust/Zig project asynchronously',
 })
+
+-- MAGI console is key-triggered; expose :MAGI before the module loads.
+vim.api.nvim_create_user_command('MAGI', function(opts)
+  local ok, mod = pcall(require, 'plugins.magi')
+  if not ok then
+    vim.notify('MAGI: ' .. tostring(mod), vim.log.levels.ERROR, { title = 'MAGI' })
+    return
+  end
+  mod.setup()
+  mod.toggle({ animate = not opts.bang })
+end, { bang = true, desc = 'Toggle MAGI console' })

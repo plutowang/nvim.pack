@@ -64,7 +64,7 @@ function M.context()
     enable = true,
     multiwindow = false,
     max_lines = 2,
-    min_window_height = 25,
+    min_window_height = 10,
     line_numbers = false,
     multiline_threshold = 15,
     trim_scope = 'outer',

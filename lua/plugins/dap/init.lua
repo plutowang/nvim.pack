@@ -102,7 +102,7 @@ local function setup_ui()
       end
       return ' = ' .. value
     end,
-    virt_text_pos = vim.fn.has('nvim-0.10') == 1 and 'inline' or 'eol',
+    virt_text_pos = 'inline',
     all_frames = false,
     virt_lines = false,
     virt_text_win_col = nil,

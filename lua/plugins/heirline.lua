@@ -419,17 +419,6 @@ local Spell = {
 }
 
 -- ---------------------------------------------------------------------------
--- Paste indicator
--- ---------------------------------------------------------------------------
-local Paste = {
-	condition = function()
-		return vim.o.paste
-	end,
-	provider = " PASTE ",
-	hl = { fg = "mantle", bg = "peach", bold = true },
-}
-
--- ---------------------------------------------------------------------------
 -- Diagnostics
 -- ---------------------------------------------------------------------------
 local Diagnostics = {
@@ -751,17 +740,43 @@ local RightInfoIsland = utils.surround({ "\u{e0b6}", "\u{e0b4}" }, "surface0", {
 -- StatusLine variants
 -- ===========================================================================
 
+local function egg_status_module()
+	for _, name in ipairs({ 'plugins.easter_eggs_nge', 'plugins.easter_eggs_conan' }) do
+		local m = package.loaded[name]
+		if type(m) == 'table' and m.statusline then
+			local text = m.statusline()
+			if text and text ~= '' then
+				return m, text
+			end
+		end
+	end
+end
+
+local EggStatus = {
+	condition = function()
+		return egg_status_module() ~= nil
+	end,
+	provider = function()
+		local _, text = egg_status_module()
+		return text or ''
+	end,
+	hl = function()
+		local m = egg_status_module()
+		return (m and m.statusline_hl and m.statusline_hl()) or { fg = 'lavender' }
+	end,
+}
+
 -- Default statusline for normal buffers
 local DefaultStatusline = {
 	Mode,
 	Space,
 	GitBranch,
 	GitDiff,
+	EggStatus,
 	MacroRec,
 	Align,
 	Space,
 	Spell,
-	Paste,
 	RightInfoIsland,
 	Space,
 	StatusWidget,
