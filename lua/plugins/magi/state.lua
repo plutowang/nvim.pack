@@ -16,6 +16,24 @@ function M.score(vote)
   return SCORE[vote] or SCORE.caution
 end
 
+local function uv_number(fn)
+  if type(fn) ~= 'function' then return nil end
+  local ok, value = pcall(fn)
+  if ok and type(value) == 'number' then return value end
+  return nil
+end
+
+function M.memory_used_ratio()
+  local total = uv_number(vim.uv.get_total_memory)
+  if not total or total <= 0 then return 0 end
+  local available = uv_number(vim.uv.get_available_memory)
+  if not available then
+    available = uv_number(vim.uv.get_free_memory)
+  end
+  if not available then return 0 end
+  return math.max(0, math.min(1, 1 - available / total))
+end
+
 function M.classify_logic(info)
   if num(info.errors) > 0 then return 'reject' end
   if num(info.warnings) > 0
@@ -173,12 +191,10 @@ function M.synchro_rate(buf)
     })
   end
 
-  local total = vim.uv.get_total_memory()
-  local free = vim.uv.get_free_memory()
   local load1 = vim.uv.loadavg()
   local ncpu = vim.uv.available_parallelism and vim.uv.available_parallelism() or nil
   local host = M.classify_host({
-    mem_used_ratio = (total and free and total > 0) and (1 - free / total) or 0,
+    mem_used_ratio = M.memory_used_ratio(),
     load1 = type(load1) == 'number' and load1 or nil,
     ncpu = ncpu,
   })
@@ -318,7 +334,8 @@ function M.collect(buf, cb)
             'INLAY ' .. ((inlay_ok and inlay) and 'on' or 'off'),
           },
           detail = {
-            filetype = ft, has_parser = has_parser, clients = clients,
+            filetype = ft, has_parser = has_parser,
+            client_names = lsp_names, client_count = #clients,
             errors = errs, warnings = warns, infos = infos, hints = hints,
           },
         },
@@ -354,9 +371,7 @@ function M.collect(buf, cb)
     done()
   end
 
-  local total = vim.uv.get_total_memory()
-  local free = vim.uv.get_free_memory()
-  host.mem_used_ratio = (total and free and total > 0) and (1 - free / total) or 0
+  host.mem_used_ratio = M.memory_used_ratio()
   local load1 = vim.uv.loadavg()
   host.load1 = type(load1) == 'number' and load1 or nil
   host.ncpu = vim.uv.available_parallelism and vim.uv.available_parallelism() or nil

@@ -740,35 +740,61 @@ local RightInfoIsland = utils.surround({ "\u{e0b6}", "\u{e0b4}" }, "surface0", {
 -- StatusLine variants
 -- ===========================================================================
 
+local egg_registry_ok, egg_registry = pcall(require, 'plugins.easter_eggs')
+if not egg_registry_ok or type(egg_registry) ~= 'table' then egg_registry = nil end
+
 local function egg_status_module()
-	for _, name in ipairs({ 'plugins.easter_eggs_nge', 'plugins.easter_eggs_conan' }) do
-		local m = package.loaded[name]
-		if type(m) == 'table' and m.statusline then
-			local text = m.statusline()
-			if text and text ~= '' then
-				return m, text
-			end
-		end
-	end
+	if not egg_registry or type(egg_registry.statusline) ~= 'function' then return nil end
+	local ok, mod, text = pcall(egg_registry.statusline)
+	if ok and mod and text then return mod, text end
+	return nil
+end
+
+local function egg_mode()
+	if not egg_registry or type(egg_registry.mode) ~= 'function' then return nil end
+	local ok, spec = pcall(egg_registry.mode)
+	if ok and type(spec) == 'table' and type(spec.provider) == 'string' then return spec end
+	return nil
 end
 
 local EggStatus = {
-	condition = function()
-		return egg_status_module() ~= nil
-	end,
+	condition = function() return egg_status_module() ~= nil end,
 	provider = function()
 		local _, text = egg_status_module()
 		return text or ''
 	end,
 	hl = function()
-		local m = egg_status_module()
-		return (m and m.statusline_hl and m.statusline_hl()) or { fg = 'lavender' }
+		local mod = egg_status_module()
+		if mod and type(mod.statusline_hl) == 'function' then
+			local ok, hl = pcall(mod.statusline_hl)
+			if ok and type(hl) == 'table' then return hl end
+		end
+		return { fg = 'lavender' }
 	end,
+}
+
+local ModeSlot = {
+	fallthrough = false,
+	{
+		condition = function() return egg_mode() ~= nil end,
+		provider = function()
+			local spec = egg_mode()
+			return spec and spec.provider or ''
+		end,
+		hl = function()
+			local spec = egg_mode()
+			return spec and spec.hl or { fg = 'lavender' }
+		end,
+	},
+	{
+		condition = function() return egg_mode() == nil end,
+		Mode,
+	},
 }
 
 -- Default statusline for normal buffers
 local DefaultStatusline = {
-	Mode,
+	ModeSlot,
 	Space,
 	GitBranch,
 	GitDiff,

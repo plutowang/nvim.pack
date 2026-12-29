@@ -103,9 +103,9 @@ local function on_colorscheme()
   end
   if current ~= last_theme then
     if current == 'nge' then
-      vim.notify('SYNC START // シンクロ開始', vim.log.levels.INFO, { title = 'NGE' })
+      vim.notify('シンクロ開始\nSYNC START', vim.log.levels.INFO, { title = 'NGE' })
     elseif last_theme == 'nge' then
-      vim.notify('SYNC END // 通常モード', vim.log.levels.INFO, { title = 'NGE' })
+      vim.notify('通常モード\nSYNC END', vim.log.levels.INFO, { title = 'NGE' })
     end
   end
   last_theme = current
@@ -154,6 +154,7 @@ function M.setup()
     group = augroup,
     callback = stop_alarm,
   })
+  require('plugins.easter_eggs').register(M)
 end
 
 local function current_score()

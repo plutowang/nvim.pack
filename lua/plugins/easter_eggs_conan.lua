@@ -152,7 +152,7 @@ local function trigger_4869()
     local win = vim.api.nvim_get_current_win()
     if not aptx[win] then enter_win(win, 1) end
   else
-    show_hint('APTX4869 // :APTX4869')
+    show_hint('APTX4869｜:APTX4869')
   end
 end
 
@@ -170,11 +170,42 @@ local function on_diagnostic(ev)
   local prev = last_errors[buf]
   last_errors[buf] = count
   if active() and prev ~= nil and prev > 0 and count == 0 and buf == vim.api.nvim_get_current_buf() then
-    show_hint('真実はいつもひとつ // CASE CLOSED')
+    show_hint('真実はいつもひとつ｜CASE CLOSED')
   end
 end
 
+local function define_aptx_hl()
+  local groups = {
+    AptxCapsuleLeft = { bg = '#ffffff', fg = '#b00020', bold = true },
+    AptxCapsuleLeftCap = { fg = '#ffffff' },
+    AptxCapsuleTransition = { fg = '#ffffff', bg = '#d20f39' },
+    AptxCapsuleRight = { bg = '#d20f39', fg = '#eff1f5', bold = true },
+    AptxCapsuleRightCap = { fg = '#d20f39' },
+    AptxSuffix = { fg = '#b00020', bold = true },
+  }
+  for name, spec in pairs(groups) do
+    vim.api.nvim_set_hl(0, name, spec)
+  end
+end
+
+local function mode_provider()
+  local style = vim.g.aptx_capsule_style or 'capsule'
+  if style == 'half' then
+    return '%#AptxSuffix#◐ 見た目は子供、頭脳は大人'
+  elseif style == 'text' then
+    return '%#AptxCapsuleLeft# APTX-4869 %#AptxSuffix#見た目は子供、頭脳は大人'
+  end
+  return '%#AptxCapsuleLeftCap#%#AptxCapsuleLeft# APTX %#AptxCapsuleTransition#%#AptxCapsuleRight# 4869 %#AptxCapsuleRightCap# %#AptxSuffix#見た目は子供、頭脳は大人'
+end
+
+function M.mode()
+  if not active() then return nil end
+  if not aptx[vim.api.nvim_get_current_win()] then return nil end
+  return { provider = mode_provider(), hl = { fg = 'lavender' } }
+end
+
 local function on_colorscheme()
+  define_aptx_hl()
   if not active() then
     restore_all()
     stop_idle()
@@ -184,6 +215,7 @@ local function on_colorscheme()
 end
 
 function M.setup()
+  define_aptx_hl()
   vim.api.nvim_create_user_command('APTX4869', function(opts)
     toggle_aptx(vim.api.nvim_get_current_win(), opts.bang)
   end, { bang = true, desc = 'Toggle APTX4869 review mode (light theme)' })
@@ -232,14 +264,13 @@ function M.setup()
       restore_all()
     end,
   })
+  require('plugins.easter_eggs').register(M)
 end
 
 function M.statusline()
   if not active() then return nil end
   local win = vim.api.nvim_get_current_win()
-  if aptx[win] then
-    return '▮▮▮▯ APTX4869 // 見た目は子供、頭脳は大人'
-  end
+  if aptx[win] then return nil end
   if hint_text and vim.uv.now() < hint_until then
     return hint_text
   end
@@ -252,7 +283,7 @@ end
 function M.statusline_hl()
   if not active() then return { fg = 'lavender' } end
   if aptx[vim.api.nvim_get_current_win()] then
-    return { fg = 'red', bold = true }
+    return { fg = 'lavender' }
   end
   if hint_text and vim.uv.now() < hint_until then
     if hint_text:find('真実はいつもひとつ', 1, true) then

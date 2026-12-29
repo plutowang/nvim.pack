@@ -2,6 +2,7 @@ local M = {}
 local state = require('plugins.magi.state')
 local layout = require('plugins.magi.layout')
 local animation = require('plugins.magi.animation')
+local AMBIENT_INTERVAL_MS = 600
 
 local magi = {
   win = nil,
@@ -15,6 +16,7 @@ local magi = {
   gen = 0,
   on_key_ns = nil,
   alarm_done = false,
+  ambient = { timer = nil, phase = 0, requested = false },
 }
 
 local ns = vim.api.nvim_create_namespace('nvimpack-magi')
@@ -65,9 +67,9 @@ local function pending_snapshot(buf)
   return {
     meta = { time = os.date('%H:%M:%S'), file = file, code = '--------', priority = '...' },
     nodes = {
-      balthasar = { vote = 'pending', lines = { 'WORKSPACE', '自己診断モード' } },
-      casper = { vote = 'pending', lines = { 'HOST / RUNTIME', '自己診断モード' } },
-      melchior = { vote = 'pending', lines = { 'LOGIC', '自己診断モード' } },
+      balthasar = { vote = 'pending', lines = { 'WORKSPACE・自己診断モード' } },
+      casper = { vote = 'pending', lines = { 'HOST・RUNTIME', '自己診断モード' } },
+      melchior = { vote = 'pending', lines = { 'LOGIC・自己診断モード' } },
     },
     consensus = resolving_consensus(60),
     synchro = 60,
@@ -79,13 +81,32 @@ local function display_snapshot()
   if not magi.animating then return snapshot end
   local revealed = ({ 0, 1, 2, 3, 3 })[magi.stage] or 3
   local order = { 'balthasar', 'casper', 'melchior' }
-  local copy = vim.deepcopy(snapshot)
+  local copy = {}
+  for key, value in pairs(snapshot) do
+    if key ~= 'nodes' then copy[key] = vim.deepcopy(value) end
+  end
+  copy.nodes = {}
+  for key, node in pairs(snapshot.nodes or {}) do
+    if type(node) == 'table' then
+      copy.nodes[key] = {}
+      for field, value in pairs(node) do
+        if field ~= 'detail' then copy.nodes[key][field] = vim.deepcopy(value) end
+      end
+    end
+  end
   for i, key in ipairs(order) do
-    if i > revealed then
+    local node = (snapshot.nodes or {})[key] or {}
+    if i <= revealed then
+      local c = copy.nodes[key] or {}
+      c.vote = node.vote or 'pending'
+      c.lines = c.lines or {}
+      c.detail = node.detail
+      copy.nodes[key] = c
+    else
       copy.nodes[key] = { vote = 'pending', lines = { '自己診断モード', '決議中...' } }
     end
   end
-  copy.consensus = resolving_consensus(copy.synchro)
+  copy.consensus = resolving_consensus(snapshot.synchro)
   return copy
 end
 
@@ -94,7 +115,8 @@ local function render()
   if not (magi.buf and vim.api.nvim_buf_is_valid(magi.buf)) then return end
   local content_w = math.max(1, vim.api.nvim_win_get_width(magi.win))
   local content_h = math.max(1, vim.api.nvim_win_get_height(magi.win))
-  local lines = layout.render(display_snapshot(), content_w, content_h)
+  local lines = layout.render(display_snapshot(), content_w, content_h,
+    { pulse = magi.ambient.phase == 1 })
   vim.bo[magi.buf].modifiable = true
   vim.api.nvim_buf_set_lines(magi.buf, 0, -1, false, lines)
   vim.bo[magi.buf].modifiable = false
@@ -112,6 +134,59 @@ local function stop_on_key()
   if magi.on_key_ns then
     vim.on_key(nil, magi.on_key_ns)
     magi.on_key_ns = nil
+  end
+end
+
+local function stop_ambient()
+  if magi.ambient.timer then
+    local timer = magi.ambient.timer
+    magi.ambient.timer = nil
+    local stop_ok, stop_err = pcall(timer.stop, timer)
+    local close_ok, close_err = pcall(timer.close, timer)
+    local err = nil
+    if not stop_ok then
+      err = stop_err
+    elseif not close_ok then
+      err = close_err
+    end
+    if err then
+      vim.notify('magi: ambient timer cleanup failed: ' .. tostring(err), vim.log.levels.WARN)
+    end
+  end
+  magi.ambient.phase = 0
+  magi.ambient.requested = false
+end
+
+local function start_ambient()
+  if not M.is_open() or vim.g.magi_animation == false then return end
+  if magi.ambient.timer then return end
+  local win = magi.win
+  local timer = vim.uv.new_timer()
+  if not timer then
+    vim.notify('magi: failed to create ambient timer', vim.log.levels.WARN)
+    return
+  end
+  magi.ambient.timer = timer
+  local started, start_err = pcall(function()
+    timer:start(
+      AMBIENT_INTERVAL_MS,
+      AMBIENT_INTERVAL_MS,
+      vim.schedule_wrap(function()
+        if magi.ambient.timer ~= timer then return end
+        if magi.win ~= win or not M.is_open() then
+          stop_ambient()
+          return
+        end
+        magi.ambient.phase = 1 - (magi.ambient.phase or 0)
+        render()
+      end)
+    )
+  end)
+  if not started then
+    magi.ambient.timer = nil
+    pcall(timer.stop, timer)
+    pcall(timer.close, timer)
+    vim.notify('magi: failed to start ambient timer: ' .. tostring(start_err), vim.log.levels.WARN)
   end
 end
 
@@ -136,12 +211,15 @@ local function finish_animation()
   magi.stage = 5
   render()
   trigger_alarm_if_needed()
+  if magi.ambient.requested and vim.g.magi_animation ~= false then
+    start_ambient()
+  end
 end
 
 local function snapshot_text()
   local s = magi.snapshot or pending_snapshot(magi.source_buf)
   local out = {
-    'S.C. MAGI SYSTEM // マギシステム',
+    'S.C. MAGI SYSTEM｜マギシステム',
     ('TIME %s  FILE %s  CODE %s  PRIORITY %s'):format(s.meta.time, s.meta.file, s.meta.code, s.meta.priority),
   }
   for _, key in ipairs({ 'balthasar', 'casper', 'melchior' }) do
@@ -149,7 +227,7 @@ local function snapshot_text()
     out[#out + 1] = ('%s [%s]'):format(key:upper(), n.vote or 'pending')
     for _, l in ipairs(n.lines or {}) do out[#out + 1] = '  ' .. l end
   end
-  out[#out + 1] = ('%s // %s'):format(s.consensus.label_ja or '', s.consensus.label_en or '')
+  out[#out + 1] = ('%s｜%s'):format(s.consensus.label_ja or '', s.consensus.label_en or '')
   out[#out + 1] = 'SHA256 ' .. ((s.dna and s.dna.hash ~= '' and s.dna.hash) or '(n/a)')
   return table.concat(out, '\n')
 end
@@ -163,6 +241,7 @@ function M.close()
     magi.anim.cancel()
     magi.anim = nil
   end
+  stop_ambient()
   stop_on_key()
   magi.gen = magi.gen + 1
   magi.animating = false
@@ -206,6 +285,7 @@ function M.open(opts)
     magi.anim.cancel()
     magi.anim = nil
   end
+  stop_ambient()
   stop_on_key()
   magi.animating = false
   magi.origin_win = vim.api.nvim_get_current_win()
@@ -234,7 +314,7 @@ function M.open(opts)
   local win = vim.api.nvim_open_win(buf, true, {
     relative = 'editor', width = w, height = h, row = row, col = col,
     style = 'minimal', border = 'double',
-    title = ' S.C. MAGI SYSTEM // マギシステム ', title_pos = 'center',
+    title = ' S.C. MAGI SYSTEM｜マギシステム ', title_pos = 'center',
     zindex = 60, focusable = true, noautocmd = true,
   })
   vim.wo[win].winblend = 0
@@ -252,13 +332,14 @@ function M.open(opts)
   vim.keymap.set('n', 'r', function() refresh() end, { buffer = buf, desc = 'Refresh MAGI' })
   vim.keymap.set('n', 'y', function()
     vim.fn.setreg('+', snapshot_text())
-    vim.notify('MAGI snapshot copied', vim.log.levels.INFO, { title = 'MAGI' })
+    vim.notify('MAGI：記録をコピー', vim.log.levels.INFO, { title = 'MAGI' })
   end, { buffer = buf, desc = 'Copy MAGI snapshot' })
 
   local gen = magi.gen
   local animate = opts.animate ~= false and vim.g.magi_animation ~= false
   magi.stage = 1
   magi.animating = animate
+  magi.ambient.requested = animate
   render()
 
   if animate then
