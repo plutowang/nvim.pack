@@ -62,9 +62,17 @@ local function detail_lines(snapshot, key)
     local d = detail
     local ft = type(d.filetype) == 'string' and d.filetype ~= '' and d.filetype or 'n/a'
     local names = type(d.client_names) == 'table' and table.concat(d.client_names, ',') or ''
+    local count = d.client_count or (type(d.client_names) == 'table' and #d.client_names or 0)
     out[#out + 1] = 'FT ' .. ft .. ' / TS ' .. (d.has_parser and 'on' or 'off')
-    out[#out + 1] = string.format('LSP %d: %s', d.client_count or 0, names ~= '' and names or 'none')
+    if count > 0 and names ~= '' then
+      out[#out + 1] = 'A-10神経接続｜異常なし：' .. names
+    else
+      out[#out + 1] = string.format('LSP %d: %s', count, names ~= '' and names or 'none')
+    end
     out[#out + 1] = string.format('DIAG E%d W%d I%d H%d', d.errors or 0, d.warnings or 0, d.infos or 0, d.hints or 0)
+    if ft ~= 'n/a' and not d.has_parser then
+      out[#out + 1] = '未確認移動物体｜パターンオレンジ：' .. ft
+    end
   elseif key == 'balthasar' and type(detail) == 'table' then
     local git, dna = detail.git, detail.dna
     if type(git) == 'table' then
@@ -324,6 +332,8 @@ function M.decorate(lines)
     { 'CASPER', 'MagiAccent' },
     { 'MELCHIOR', 'MagiAccent' },
     { 'シンクロ率', 'MagiLabel' },
+    { 'A-10神経接続', 'MagiAccent' },
+    { '未確認移動物体', 'MagiCaution' },
     { '三者一致', 'MagiApprove' },
     { '承認', 'MagiApprove' },
     { '否決', 'MagiReject' },

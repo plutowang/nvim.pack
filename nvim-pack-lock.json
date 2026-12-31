@@ -84,7 +84,7 @@
       "src": "https://github.com/sidlatau/neotest-dart"
     },
     "neotest-golang": {
-      "rev": "328186b65409afc85412295e7583537d75003ece",
+      "rev": "00fb1dd00731df3c1332e396d901a13ead44361d",
       "src": "https://github.com/fredrikaverpil/neotest-golang"
     },
     "neotest-jest": {
@@ -144,7 +144,7 @@
       "src": "https://github.com/kylechui/nvim-surround"
     },
     "nvim-treesitter": {
-      "rev": "46378f2964dad5cbbfb2f35a6035561f782f4e30",
+      "rev": "cd617932b93b88306d0e54dfd74b1b79e94ab17a",
       "src": "https://github.com/nvim-treesitter/nvim-treesitter",
       "version": "'main'"
     },
@@ -164,11 +164,11 @@
       "version": "'main'"
     },
     "nvim-web-devicons": {
-      "rev": "567ab1b3bf6c4ee39ed80e3ef0bf2514df0923f3",
+      "rev": "1058ecdb7f3b6395dd464b02581ee0e4b1ff44d9",
       "src": "https://github.com/nvim-tree/nvim-web-devicons"
     },
     "opencode.nvim": {
-      "rev": "68aede422dfe223db5f5f17cb5770afd325d6da1",
+      "rev": "27c77a34599bff884b4e7f28bd1239bd90fdae23",
       "src": "https://github.com/nickjvandyke/opencode.nvim"
     },
     "plenary.nvim": {
@@ -180,7 +180,7 @@
       "src": "https://github.com/MeanderingProgrammer/render-markdown.nvim"
     },
     "rustaceanvim": {
-      "rev": "ce7e59ad0f7b549cf92560a732e84c7ce7207bfb",
+      "rev": "84f4c81d9c835bde72194e120a6d2c82f4952d8b",
       "src": "https://github.com/mrcjkb/rustaceanvim"
     },
     "snacks.nvim": {
@@ -192,7 +192,7 @@
       "src": "https://github.com/folke/todo-comments.nvim"
     },
     "treesj": {
-      "rev": "9f349ba62c524f065d6f43254d731ddf8319b9bf",
+      "rev": "7ab2432ad90ea6eaa2aef21d9a445b1c8f193bdf",
       "src": "https://github.com/Wansmer/treesj"
     },
     "trouble.nvim": {
